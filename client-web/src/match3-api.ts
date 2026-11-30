@@ -42,6 +42,14 @@ export interface Match3Result {
   dig: { savedDepth: number; revealedCell: Axial | null } | null;
 }
 
+export interface Match3Question {
+  id: string;
+  question: string;
+  answers: [string, string, string];
+  correctAnswerNumber: 1 | 2 | 3;
+  explanation: string;
+}
+
 export interface Match3Run {
   runId: string;
   shiftId: ShiftId;
@@ -95,5 +103,10 @@ export const match3Api = {
   },
   saveResult(result: ClientResult) {
     return request<Match3Result>(`${prefix}/results`, result);
+  },
+  questions(shiftId: ShiftId) {
+    return request<{ shiftId: ShiftId; questions: Match3Question[] }>(
+      `${prefix}/questions?shiftId=${shiftId}`,
+    );
   },
 };

@@ -29,6 +29,7 @@ import {
   newMatch3RunId,
   type ClientResult,
   type Goal,
+  type Match3Question,
   type Match3Result,
   type Match3State,
   type ShiftView,
@@ -69,7 +70,12 @@ interface ResultState {
   reward: Pick<Match3Result, "collected" | "bonus" | "credited" | "overflow"> & { reachedGoal: boolean };
   theme: MatchThreeTheme;
   digFound: boolean;
+  quiz?: ResultQuiz;
 }
+
+type ResultQuiz =
+  | { status: "loading" | "unavailable" }
+  | { status: "ready"; card: Match3Question; selectedAnswer?: number };
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 const resources = { sawmill: "wood", farm: "food", quarry: "stone", mine: "iron" } as const;
@@ -451,11 +457,13 @@ export function mountMatchThree() {
     if (!result) return;
     const { theme, reward, digFound } = result;
     const { amount, limit } = stockFor(theme.id);
+    const quizSlot = '<section class="m3-result-quiz" data-result-quiz aria-label="Вопрос после смены" hidden></section>';
     if (theme.kind === "dig" && digFound) {
       root.innerHTML = `<section class="m3-screen m3-result m3-dig-result${nightClass()}"><header class="m3-header"><button class="m3-icon-button" data-action="close" aria-label="Вернуться на остров">${controlIcon("back")}</button><div><h1>Раскопки</h1><p>Итоги смены</p></div></header><main>
         <section class="m3-dig-result-hero"><span class="m3-result-icon">${renderMatch3Chip(theme.id, theme.icon, "m3-result-art")}</span><h2>Участок открыт!</h2><p class="m3-lead">Амфора добавлена в находки. На острове стала доступна новая территория.</p></section>
         <section class="m3-dig-discovery">${art("resultTree", "m3-dig-tree")}<span><b>Новый участок</b><p>Новые места для построек и развития острова.</p></span></section>
         <section class="m3-dig-info"><b>Амфора найдена</b><p>Находка останется в коллекции острова.</p></section>
+        ${quizSlot}
       </main>
       <footer class="m3-screen-actions">
         <button class="m3-primary" data-action="close">На остров</button>
@@ -478,6 +486,7 @@ export function mountMatchThree() {
       <section class="m3-result-hero${reachedGoal ? "" : " m3-result-hero--plain"}"><span class="m3-result-icon">${art(reachedGoal ? "win" : "basket")}</span><h2>${title}</h2><p class="m3-lead">${detail}</p></section>
       ${theme.kind === "resource" && (reachedGoal || reward.overflow > 0) ? `<section class="m3-result-card"><div><small>Собрано ${theme.resourceName}</small><b>${reward.collected}</b></div><div><small>${reward.bonus ? "Бонус за цель" : "Бонус не получен"}</small><b>${reward.bonus ? `+${reward.bonus}` : "—"}</b></div><div class="m3-result-total"><small>Всего на склад</small><b>${reward.credited}</b></div>${reward.overflow ? `<small>Не поместилось: ${reward.overflow}</small>` : ""}</section>
       ${stockCard(theme, "Теперь на складе", amount, limit)}` : ""}
+      ${quizSlot}
       <section class="m3-result-help"><b>${helpTitle}</b><p>${helpText}</p></section>
     </main>
     <footer class="m3-screen-actions">
@@ -486,11 +495,57 @@ export function mountMatchThree() {
     </footer></section>`;
   }
 
+  function renderResultQuiz() {
+    const slot = root.querySelector<HTMLElement>("[data-result-quiz]");
+    const quiz = result?.quiz;
+    if (!slot || !quiz) return;
+    slot.hidden = false;
+    if (quiz.status !== "ready") {
+      slot.innerHTML = quiz.status === "loading"
+        ? '<p role="status">Загружаем вопрос…</p>'
+        : '<p role="status">Не удалось загрузить вопрос.</p><button type="button" class="m3-secondary" data-action="retry-quiz">Загрузить снова</button>';
+      return;
+    }
+
+    const { card, selectedAnswer } = quiz;
+    slot.innerHTML = '<h3 id="m3-quiz-question"></h3><div class="m3-quiz-answers" role="group" aria-labelledby="m3-quiz-question"></div>';
+    slot.querySelector("h3")!.textContent = card.question;
+    const answers = slot.querySelector(".m3-quiz-answers")!;
+    card.answers.forEach((answer, index) => {
+      const number = index + 1;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.dataset.action = "answer-quiz";
+      button.dataset.answer = String(number);
+      button.textContent = answer;
+      button.disabled = selectedAnswer !== undefined;
+      if (button.disabled && number === card.correctAnswerNumber) button.classList.add("is-correct");
+      if (number === selectedAnswer) button.classList.add("is-selected");
+      answers.append(button);
+    });
+    if (selectedAnswer !== undefined) {
+      const feedback = document.createElement("div");
+      feedback.className = "m3-quiz-feedback";
+      feedback.tabIndex = -1;
+      const label = document.createElement("strong");
+      label.textContent = selectedAnswer === card.correctAnswerNumber
+        ? "Верно!"
+        : `Верный ответ — ${card.answers[card.correctAnswerNumber - 1]}`;
+      const explanation = document.createElement("p");
+      explanation.textContent = card.explanation;
+      feedback.append(label, explanation);
+      slot.append(feedback);
+    }
+  }
+
   function render() {
     if (screen === "hub") renderHub();
     else if (screen === "brief") renderBrief();
     else if (screen === "game") renderGame();
-    else renderResult();
+    else {
+      renderResult();
+      renderResultQuiz();
+    }
     root.querySelector(".m3-screen")?.insertAdjacentHTML("beforeend", overlay());
   }
 
@@ -574,6 +629,22 @@ export function mountMatchThree() {
     const stock = saved.resourceId ? warehouse[saved.resourceId] : undefined;
     modal = stock && stock.amount >= stock.limit ? "storageFull" : undefined;
     screen = "result";
+    void loadResultQuiz(result);
+  }
+
+  async function loadResultQuiz(currentResult: ResultState) {
+    currentResult.quiz = { status: "loading" };
+    renderResultQuiz();
+    try {
+      const { shiftId, questions } = await match3Api.questions(currentResult.theme.id);
+      const card = shiftId === currentResult.theme.id && questions.length
+        ? questions[Math.floor(Math.random() * questions.length)]
+        : undefined;
+      currentResult.quiz = card ? { status: "ready", card } : { status: "unavailable" };
+    } catch {
+      currentResult.quiz = { status: "unavailable" };
+    }
+    if (result === currentResult && screen === "result" && !root.hidden) renderResultQuiz();
   }
 
   async function loadState(next: "hub" | "brief" = "hub") {
@@ -890,6 +961,20 @@ export function mountMatchThree() {
       void perform(issue.retry);
       return;
     } else if (action === "close-issue") issue = undefined;
+    else if (action === "retry-quiz") {
+      if (screen === "result" && result?.quiz?.status === "unavailable") void loadResultQuiz(result);
+      return;
+    } else if (action === "answer-quiz") {
+      const quiz = result?.quiz;
+      const answer = Number(target.dataset.answer);
+      if (screen === "result" && quiz?.status === "ready" && quiz.selectedAnswer === undefined &&
+          Number.isInteger(answer) && answer >= 1 && answer <= quiz.card.answers.length) {
+        quiz.selectedAnswer = answer;
+        renderResultQuiz();
+        root.querySelector<HTMLElement>(".m3-quiz-feedback")?.focus();
+      }
+      return;
+    }
     else if (action === "hub") {
       if (preview) screen = "hub";
       else {
