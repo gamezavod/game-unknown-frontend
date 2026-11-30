@@ -30,6 +30,7 @@ export interface ShiftView {
 }
 
 export interface Match3Result {
+  runId: string;
   serverSavedAt: number;
   shiftId: ShiftId;
   resourceId: ResourceId | null;
@@ -46,8 +47,18 @@ export interface Match3Question {
   id: string;
   question: string;
   answers: [string, string, string];
-  correctAnswerNumber: 1 | 2 | 3;
+}
+
+export interface Match3Answer {
+  correct: boolean;
+  correctAnswer: string;
   explanation: string;
+  extraBonus: number;
+  totalBonus: number;
+  credited: number;
+  overflow: number;
+  warehouse: Warehouse;
+  serverSavedAt: number;
 }
 
 export interface Match3Run {
@@ -72,6 +83,7 @@ export interface Match3State {
   excavation: { siteId: string } | null;
   shifts: ShiftView[];
   activeRun: Match3Run | null;
+  lastResult: Omit<Match3Result, "serverSavedAt"> | null;
 }
 
 export interface ClientResult {
@@ -104,9 +116,10 @@ export const match3Api = {
   saveResult(result: ClientResult) {
     return request<Match3Result>(`${prefix}/results`, result);
   },
-  questions(shiftId: ShiftId) {
-    return request<{ shiftId: ShiftId; questions: Match3Question[] }>(
-      `${prefix}/questions?shiftId=${shiftId}`,
-    );
+  question(runId: string) {
+    return request<Match3Question & { answer: Match3Answer | null }>(`${prefix}/results/${runId}/question`);
+  },
+  answer(runId: string, questionId: string, answerNumber: number) {
+    return request<Match3Answer>(`${prefix}/results/${runId}/question`, { questionId, answerNumber });
   },
 };

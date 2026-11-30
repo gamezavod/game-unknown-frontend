@@ -94,7 +94,7 @@ test("новое поле стабильно и содержит допусти�
 
 test("награда добавляет бонус только после цели", () => {
   expect(resultReward(27)).toEqual({ collected: 27, bonus: 0, total: 27, reachedGoal: false });
-  expect(resultReward(30)).toEqual({ collected: 30, bonus: 10, total: 40, reachedGoal: true });
+  expect(resultReward(30)).toEqual({ collected: 30, bonus: 5, total: 35, reachedGoal: true });
 });
 
 test("амфора падает на число очищенных фишек ниже в своём столбце", () => {
@@ -217,9 +217,9 @@ test("обмен в раскопках собирает ряд камней", ()
 });
 
 test("темы совпадают с правилами смен из макетов", () => {
-  expect(matchThreeThemes.farm).toMatchObject({ goal: 30, bonus: 10, moves: 22, mainChipName: "Колосья" });
-  expect(matchThreeThemes.quarry).toMatchObject({ goal: 30, bonus: 10, moves: 22, mainChipName: "Камни" });
-  expect(matchThreeThemes.mine).toMatchObject({ goal: 30, bonus: 10, moves: 17, mainChipName: "Руда", icon: "pickaxe" });
+  expect(matchThreeThemes.farm).toMatchObject({ goal: 30, bonus: 5, moves: 22, mainChipName: "Колосья" });
+  expect(matchThreeThemes.quarry).toMatchObject({ goal: 30, bonus: 5, moves: 22, mainChipName: "Камни" });
+  expect(matchThreeThemes.mine).toMatchObject({ goal: 30, bonus: 5, moves: 17, mainChipName: "Руда", icon: "pickaxe" });
   expect(matchThreeThemes.dig).toMatchObject({ goal: 1, moves: 20, kind: "dig" });
-  expect(resultReward(1, matchThreeThemes.dig)).toEqual({ collected: 1, bonus: 0, total: 1, reachedGoal: true });
+  expect(resultReward(1, matchThreeThemes.dig)).toEqual({ collected: 1, bonus: 5, total: 5, reachedGoal: true });
 });

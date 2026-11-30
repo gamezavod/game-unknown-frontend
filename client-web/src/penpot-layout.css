@@ -152,14 +152,14 @@ body.home-section-open #home-ui { overflow: auto; pointer-events: auto; }
 .m3-header h1 { color: var(--ink); line-height: 23px; }
 .m3-header p { margin-top: 2px !important; line-height: 15px; color: var(--muted); }
 .m3-hub-intro { margin-inline: 0; padding: 14px; border-radius: 20px; }
-.m3-hub-intro p, .m3-goal-card p, .m3-result-help p { margin-top: 6px !important; line-height: 17px; }
+.m3-hub-intro p, .m3-goal-card p { margin-top: 6px !important; line-height: 17px; }
 .m3-work-card { box-shadow: none; }
 .m3-work-card b { line-height: 23px; }
 .m3-work-card small { margin-top: 3px; line-height: 15px; }
 .m3-brief-hero { border-radius: 24px; }
 .m3-brief-hero p { margin-top: 6px !important; line-height: 17px; }
 .m3-goal-card { margin-inline: 0; padding: 14px; border-radius: 20px; }
-.m3-goal-card > b, .m3-hub-intro > b, .m3-result-help > b { display: block; line-height: 17px; }
+.m3-goal-card > b, .m3-hub-intro > b { display: block; line-height: 17px; }
 .m3-move-card { min-height: 100px; margin-top: 10px; padding: 14px; border-radius: 20px; }
 .m3-move-card > div { align-items: start; }
 .m3-move-card b { line-height: 17px; }
@@ -170,66 +170,93 @@ body.home-section-open #home-ui { overflow: auto; pointer-events: auto; }
 .m3-brief-main > *, .m3-result main > *, .m3-hub main > * { flex-shrink: 0; }
 .m3-screen-actions { display: grid; gap: 8px; padding-top: 10px; }
 .m3-screen-actions button { height: auto; min-height: 49px; margin: 0; }
-.m3-result h2, .m3-dig-result .m3-dig-result-hero h2 { font-size: 27px; line-height: 33px; }
+.m3-result-hero h2 { font-size: 27px; line-height: 33px; }
 .m3-result-card { border-radius: 24px; }
 .m3-result-card small, .m3-result-card b, .m3-result .m3-lead { line-height: 17px; }
 .m3-result-card div { align-items: start; }
 .m3-result-card .m3-result-total { margin: 0; padding: 0; border: 0; }
 .m3-result-card b { font-weight: 600; }
-.m3-result-help { padding: 14px; border-radius: 20px; }
+.m3-result {
+  --quiz-edge: #d9eee2;
+  --quiz-award: #d9eee2;
+}
+.m3-result.m3-screen--night {
+  --quiz-edge: #25474c;
+  --quiz-award: #25474c;
+}
 .m3-result-quiz {
   margin-top: 12px;
-  padding: 14px;
-  border-radius: 20px;
+  padding: 16px;
+  border-radius: 22px;
   background: var(--card);
-  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--quiz-edge);
   text-align: left;
 }
-.m3-result-quiz h3 {
-  margin: 0;
-  font: 700 16px/21px "Inter Tight Variable", Inter, Arial, sans-serif;
+.m3-screen .m3-quiz-kicker {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 14px;
+  text-transform: uppercase;
 }
-.m3-result-quiz p {
+.m3-result-quiz h3 {
+  margin: 8px 0 0;
+  font: 700 19px/23px "Inter Tight Variable", Inter, Arial, sans-serif;
+}
+.m3-result-quiz [role="status"] {
+  margin-top: 8px !important;
   color: var(--muted);
-  font-size: 14px;
-  line-height: 18px;
+  font: 500 14px/17px "Inter Tight Variable", sans-serif;
 }
 .m3-result-quiz .m3-secondary { margin-top: 8px; }
 .m3-quiz-answers {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 12px;
 }
-.m3-quiz-answers button {
-  min-height: 44px;
-  padding: 6px 4px;
-  border: 0;
-  border-radius: 14px;
-  background: var(--subtle);
-  color: var(--ink);
-  font-size: 13px;
-  font-weight: 600;
+.m3-quiz-answers .m3-secondary {
+  min-height: 49px;
+  height: auto;
+  margin: 0;
   overflow-wrap: anywhere;
+  line-height: 17px;
 }
-.m3-quiz-answers button.is-correct {
-  background: var(--accent-surface);
-  color: var(--accent);
-  box-shadow: inset 0 0 0 2px var(--accent);
+.m3-answer {
+  display: grid;
+  width: min(100%, 354px);
+  max-height: 100%;
+  gap: 14px;
+  margin-inline: auto;
+  padding: 20px;
+  overflow: auto;
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--quiz-edge);
+  text-align: left;
 }
-.m3-quiz-answers button.is-selected:not(.is-correct) {
-  box-shadow: inset 0 0 0 2px var(--muted);
+.m3-answer-icon { display: block; width: 40px; height: 40px; color: var(--muted); }
+.m3-answer--correct .m3-answer-icon { color: var(--accent); }
+.m3-answer h2 {
+  margin-top: 12px !important;
+  font-size: 19px;
+  line-height: 23px;
 }
-.m3-quiz-feedback { margin-top: 10px; }
-.m3-quiz-feedback strong { font-size: 14px; }
-.m3-quiz-feedback p { margin-top: 4px !important; }
+.m3-answer h2:focus { outline: none; }
+.m3-answer p { color: var(--muted); font: 500 14px/17px "Inter Tight Variable", sans-serif; }
+.m3-answer-summary p { margin-top: 12px !important; }
+.m3-answer-bonus { padding: 14px; border-radius: 20px; background: var(--quiz-award); }
+.m3-answer-bonus b { display: block; font-size: 14px; font-weight: 600; line-height: 17px; }
+.m3-answer-bonus p { margin-top: 6px !important; }
+.m3-answer button { min-height: 49px; height: auto; margin: 0; }
 .m3-dig-discovery { margin-top: 12px; border-radius: 24px; }
 .m3-dig-discovery b { font-size: 19px; line-height: 23px; font-weight: 700; }
 .m3-dig-discovery p { font-size: 14px; line-height: 17px; margin-top: 6px !important; }
-.m3-dig-info { margin-inline: 0; border-radius: 20px; }
-.m3-dig-info b { font-size: 14px; line-height: 17px; }
-.m3-dig-info p { font-size: 14px; line-height: 17px; margin-top: 6px !important; }
-.m3-modal-backdrop { padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); }
+.m3-modal-backdrop {
+  align-items: center;
+  grid-template-rows: minmax(0, 1fr);
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+}
 .m3-modal {
   max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 32px);
   overflow-y: auto;
@@ -419,6 +446,5 @@ body.home-section-open #home-ui { overflow: auto; pointer-events: auto; }
 .m3-modal-icon .m3-shift-control { width: 40px; height: 40px; color: var(--accent); }
 .m3-modal-resource .m3-inline-art { width: 35px; height: 34px; }
 .m3-modal--storageFull p, .m3-modal--noWorkers p { min-height: 34px; }
-.m3-screen--night :is(.m3-modal--storageFull p,.m3-modal--noWorkers p) { min-height: 51px; }
 .m3-modal-backdrop { z-index: 5; }
 .m3-preview .m3-chip { animation: none !important; transition: none !important; }

@@ -11,10 +11,12 @@ import {
   createBoard,
   findPossibleMoves,
   matchThreeThemes,
+  planBonus,
   positionFromSwipe,
   resultReward,
   samePosition,
   strikeRow,
+  tripledPlanBonus,
   type Board,
   type CascadeResult,
   type CascadeStep,
@@ -29,6 +31,7 @@ import {
   newMatch3RunId,
   type ClientResult,
   type Goal,
+  type Match3Answer,
   type Match3Question,
   type Match3Result,
   type Match3State,
@@ -67,15 +70,18 @@ interface LocalRun extends ClientResult {
 }
 
 interface ResultState {
+  runId: string;
   reward: Pick<Match3Result, "collected" | "bonus" | "credited" | "overflow"> & { reachedGoal: boolean };
   theme: MatchThreeTheme;
   digFound: boolean;
-  quiz?: ResultQuiz;
+  quiz: ResultQuiz;
 }
 
 type ResultQuiz =
   | { status: "loading" | "unavailable" }
-  | { status: "ready"; card: Match3Question; selectedAnswer?: number };
+  | { status: "ready"; card: Match3Question }
+  | { status: "answering" | "retry"; card: Match3Question; selectedAnswer: number }
+  | { status: "answered"; card: Match3Question; feedback: Match3Answer };
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 const resources = { sawmill: "wood", farm: "food", quarry: "stone", mine: "iron" } as const;
@@ -95,7 +101,9 @@ function controlIcon(name: "back" | "next") {
 }
 
 function stockCard(theme: MatchThreeTheme, label: string, amount: number, limit: number) {
-  const icon = renderMatch3Chip(theme.id, theme.kind === "dig" ? "pot" : theme.mainChip, "m3-stock-art");
+  const icon = theme.id === "sawmill"
+    ? art("woodStock", "m3-stock-art")
+    : renderMatch3Chip(theme.id, theme.kind === "dig" ? "pot" : theme.mainChip, "m3-stock-art");
   const percent = limit > 0 ? Math.min(100, (amount / limit) * 100) : 0;
   return `<section class="m3-stock-card">${icon}<div class="m3-stock-details"><div><small>${label}</small><b>${amount} / ${limit}</b></div><i><em style="width:${percent}%"></em></i></div></section>`;
 }
@@ -112,10 +120,6 @@ function shiftControl(name: keyof typeof shiftControls) {
 
 function positionKey(position: Position) {
   return `${position.row}:${position.column}`;
-}
-
-function resultLabel(theme: MatchThreeTheme) {
-  return theme.kind === "dig" ? "Участок открыт!" : "Цель выполнена!";
 }
 
 export function mountMatchThree() {
@@ -159,6 +163,11 @@ export function mountMatchThree() {
     root.hidden = true;
     modal = undefined;
     issue = undefined;
+    if (screen === "result") {
+      rememberResult();
+      result = undefined;
+      screen = "hub";
+    }
     document.body.classList.remove("match3-open");
     syncBrowserTheme();
   };
@@ -290,7 +299,8 @@ export function mountMatchThree() {
       return `Молния собрала ${lastLightningYield} ${lastLightningYield === 1 ? "бревно" : lastLightningYield >= 2 && lastLightningYield <= 4 ? "бревна" : "брёвен"}. Ход не потрачен.`;
     if (shift.lightningArmed) return "Выбери ряд: молния соберёт все его фишки.";
     if (shift.lightningCharges > 0) return "Энергии хватает: молния очистит выбранный ряд.";
-    if (shift.theme.kind === "resource" && shift.collected >= shift.theme.goal) return "Цель выполнена! Открываем бонусный ящик.";
+    if (shift.theme.kind === "dig" && shift.digDepth >= shift.digTarget) return `Амфора найдена! Ты заработал +${planBonus} еды.`;
+    if (shift.theme.kind === "resource" && shift.collected >= shift.theme.goal) return `План выполнен! Ты заработал +${planBonus} ${shift.theme.resourceName}.`;
     if (clearing.length) return "Совпадение! Фишки исчезают.";
     if (boardPhase === "drop") return "Новые фишки заполняют поле.";
     if (selected) return "Выбери соседнюю фишку для обмена.";
@@ -353,12 +363,12 @@ export function mountMatchThree() {
     } as const;
     let content: string;
     if (modal === "pause") {
-      const pauseStatus = activeRun?.pendingPause ? "Сохраняем прогресс…" : activeRun?.paused ? "Прогресс сохранён" : "Добыча сохранится";
-      const toIsland = activeRun?.paused ? '<button class="m3-secondary" data-action="close">На остров</button>' : '';
-      content = `<button class="m3-secondary m3-pause-rules" data-action="rules">Правила</button><h2>Смена на паузе</h2><p>Продолжи или заверши сейчас. Вся собранная добыча останется у тебя.</p><strong class="m3-modal-resource">${art("backpack", "m3-inline-art")}<span>${pauseStatus}</span></strong><button class="m3-primary" data-action="resume">Продолжить смену</button><button class="m3-secondary" data-action="finish">Завершить смену</button>${toIsland}`;
+      const pauseStatus = activeRun?.pendingPause ? "Сохраняем прогресс…" : "Добыча сохранится";
+      const saving = activeRun?.pendingPause ? " disabled" : "";
+      content = `<button class="m3-secondary m3-pause-rules" data-action="rules"${saving}>Правила</button><h2>Смена на паузе</h2><p>Продолжи или заверши сейчас. Вся собранная добыча останется у тебя.</p><strong class="m3-modal-resource">${art("backpack", "m3-inline-art")}<span aria-live="polite">${pauseStatus}</span></strong><button class="m3-primary" data-action="resume"${saving}>Продолжить смену</button><button class="m3-secondary" data-action="finish"${saving}>Завершить смену</button>`;
     } else if (modal === "rules") {
-      const apple = renderMatch3Chip("farm", "apple", "m3-rule-chip");
-      content = `<h2>Как играть</h2><div class="m3-rules-example" aria-hidden="true">${apple.repeat(3)}</div><p>Нажми на фишку, затем на соседнюю. Три одинаковых по горизонтали или вертикали исчезают. Неудачный обмен не тратит ход.</p><p>В рабочих сменах главные фишки дают по 1 ресурсу, а цель приносит бонусный ящик. Вся добыча сохраняется.</p><p>В раскопках расчищай путь под амфорой, пока она не дойдёт до нижнего края. Если не успеешь, глубина сохранится.</p><button class="m3-primary" data-action="close-modal">Понятно, играем!</button>`;
+      const apple = renderArt("/ui/noto-emoji/emoji_u1f34e.svg", "m3-rule-chip");
+      content = `<h2>Как играть</h2><div class="m3-rules-example" aria-hidden="true">${apple.repeat(3)}</div><p>Нажми на фишку, затем на соседнюю. Три одинаковых по горизонтали или вертикали исчезают. Неудачный обмен не тратит ход.</p><p>Каждая главная фишка даёт 1 ресурс. План даёт +${planBonus}. Верный ответ утроит бонус до +${tripledPlanBonus}, а без плана принесёт +${planBonus}.</p><p>В раскопках опусти амфору до нижнего края. Находка открывает участок, бонус выдаётся едой. Глубина сохраняется.</p><button class="m3-primary" data-action="close-modal">Понятно, играем!</button>`;
     } else {
       const info = details[modal];
       const icon = info.icon === "lightning" || info.icon === "hint" ? shiftControl(info.icon) : art(info.icon);
@@ -404,15 +414,17 @@ export function mountMatchThree() {
         : `Собери ${theme.goal} ${theme.resourcePlural}`;
     const bonusText =
       theme.kind === "dig"
-        ? "Провизия уже внесена. Глубина сохранится, даже если не успеешь."
-        : `Бонусный ящик за цель: +${theme.bonus} ${theme.resourceName}. Вся добыча останется у тебя.`;
+        ? `Находка даёт +${theme.bonus} еды. Верный ответ в конце смены утроит бонус до +${tripledPlanBonus}.`
+        : `План даёт +${theme.bonus} ${theme.resourceName}. Верный ответ в конце смены утроит бонус до +${tripledPlanBonus}.`;
     root.innerHTML = `<section class="m3-screen m3-brief${nightClass()}">
       <header class="m3-header"><button class="m3-icon-button" data-action="hub" aria-label="К списку смен">${controlIcon("back")}</button><div><h1>${theme.title}</h1><p>Перед началом</p></div></header>
       <main class="m3-brief-main"><section class="m3-brief-hero">${renderMatch3Chip(theme.id, theme.icon, "m3-brief-icon")}<div><b>${theme.subtitle}</b><p>Смена приносит ресурсы на остров</p></div></section>
         <section class="m3-goal-card"><b>${goalText}</b><p>${bonusText}</p></section>
         <section class="m3-move-card"><div><b>Ходов в смене</b><strong>${theme.moves}</strong></div><p>${moveDescription}</p></section>
         ${theme.kind === "dig" ? stockCard(theme, "Глубина раскопок", savedDigDepth, digTarget) : stockCard(theme, "На складе", amount, limit)}
-        <p class="m3-note">${theme.kind === "dig" ? "Не успеешь за смену — продолжишь с той же глубины." : "Не достигнешь цели — всё равно заберёшь добычу. Играть можно снова без ограничения попыток."}</p>
+        <p class="m3-note">${theme.kind === "dig"
+          ? `Глубина сохранится, даже если не успеешь. За верный ответ можно получить +${planBonus} еды.`
+          : `Если не соберёшь ${theme.goal} ${theme.resourcePlural}, добыча останется у тебя. За верный ответ можно получить ещё +${planBonus} ${theme.resourceName}.`}</p>
       </main>
       <footer class="m3-screen-actions"><button class="m3-primary" data-action="start">Начать смену</button></footer>
     </section>`;
@@ -445,7 +457,7 @@ export function mountMatchThree() {
         </section>
         <p class="m3-field-note" data-match-field-note aria-live="polite">${gameInstruction()}</p>
         <div class="m3-actions">
-          <div class="m3-reward-note"><small>${isDig ? "Награда" : "Бонус за цель"}</small><strong>${isDig ? "Новый участок" : `+${theme.bonus} ${theme.resourceName}`}</strong></div>
+          <div class="m3-reward-note"><small>${isDig ? "Награда" : "Бонус за цель"}</small><strong>${isDig ? `Участок и +${theme.bonus} еды` : `+${theme.bonus} ${theme.resourceName}`}</strong></div>
           <button class="m3-shift-button" data-action="hint">${shiftControl("hint")}Подсказка</button>
           <button class="m3-shift-button m3-lightning${shift.lightningCharges > 0 ? " is-powered" : ""}" data-action="lightning" aria-pressed="${shift.lightningArmed}">${shiftControl("lightning")}<span data-lightning-label>${lightningLabel()}</span></button>
         </div>
@@ -455,97 +467,115 @@ export function mountMatchThree() {
 
   function renderResult() {
     if (!result) return;
-    const { theme, reward, digFound } = result;
+    const { theme, reward, digFound, quiz } = result;
     const { amount, limit } = stockFor(theme.id);
-    const quizSlot = '<section class="m3-result-quiz" data-result-quiz aria-label="Вопрос после смены" hidden></section>';
-    if (theme.kind === "dig" && digFound) {
-      root.innerHTML = `<section class="m3-screen m3-result m3-dig-result${nightClass()}"><header class="m3-header"><button class="m3-icon-button" data-action="close" aria-label="Вернуться на остров">${controlIcon("back")}</button><div><h1>Раскопки</h1><p>Итоги смены</p></div></header><main>
-        <section class="m3-dig-result-hero"><span class="m3-result-icon">${renderMatch3Chip(theme.id, theme.icon, "m3-result-art")}</span><h2>Участок открыт!</h2><p class="m3-lead">Амфора добавлена в находки. На острове стала доступна новая территория.</p></section>
-        <section class="m3-dig-discovery">${art("resultTree", "m3-dig-tree")}<span><b>Новый участок</b><p>Новые места для построек и развития острова.</p></span></section>
-        <section class="m3-dig-info"><b>Амфора найдена</b><p>Находка останется в коллекции острова.</p></section>
-        ${quizSlot}
-      </main>
-      <footer class="m3-screen-actions">
-        <button class="m3-primary" data-action="close">На остров</button>
-        <button class="m3-secondary" data-action="again">Ещё одна смена</button>
-      </footer></section>`;
-      return;
-    }
-    const reachedGoal = reward.reachedGoal;
-    const title = reachedGoal ? resultLabel(theme) : "Смена завершена";
-    const detail = theme.kind === "dig"
-      ? "Глубина раскопок сохранена. Продолжи с того же места в следующей смене."
-      : reachedGoal
-      ? "Бонусный ящик твой. Добыча уже на складе."
-      : reward.credited
-        ? "Цель можно выполнить в следующий раз. Собранная добыча уже у тебя."
-        : "Ты ещё ничего не собрал. Можно начать новую смену.";
-    const helpTitle = theme.kind === "dig" ? "Можно продолжить раскопки" : reachedGoal ? theme.resultHelpTitle : "Вся добыча сохраняется";
-    const helpText = theme.kind === "dig" ? "Провизия за этот участок уже внесена." : reachedGoal ? theme.resultHelpText : "Нет потери ресурсов и ограничений на число попыток. Попробуй ещё раз, когда захочешь.";
+    const { reachedGoal } = reward;
+    const total = reward.collected + reward.bonus;
+    const title = digFound ? "Участок открыт!" : reachedGoal ? "Цель выполнена!" : "Смена завершена";
+    const icon = art(digFound ? "amphora" : reachedGoal ? "win" : "basket");
+    const detail = digFound
+      ? `Амфора в коллекции. За находку начислено +${reward.bonus} еды. Вопрос может утроить этот бонус.`
+      : theme.kind === "dig"
+        ? `Глубина раскопок сохранена. За верный ответ можно получить +${planBonus} еды.`
+        : reachedGoal
+          ? `Верный ответ увеличит итог с ${total} до ${reward.collected + tripledPlanBonus}.`
+          : "Вся добыча уже на складе. Даже без плана можно заработать бонус за ответ.";
+    const secondary = digFound
+      ? `<section class="m3-dig-discovery">${art("resultTree", "m3-dig-tree")}<span><b>Новый участок</b><p>Новые места для построек и развития острова.</p></span></section>`
+      : theme.kind === "resource" && (reachedGoal || reward.overflow > 0)
+        ? `<section class="m3-result-card">
+            <div><small>Собрано ${theme.resourceName}</small><b>${reward.collected}</b></div>
+            <div><small>Бонус за цель</small><b>${reward.bonus ? `+${reward.bonus}` : "—"}</b></div>
+            <div class="m3-result-total"><small>Итого за смену</small><b>${total}</b></div>
+            ${reward.overflow ? `<small>На склад зачислено ${reward.credited}. Не поместилось: ${reward.overflow}.</small>` : ""}
+          </section>
+          ${stockCard(theme, "Теперь на складе", amount, limit)}`
+        : "";
     root.innerHTML = `<section class="m3-screen m3-result${nightClass()}"><header class="m3-header"><button class="m3-icon-button" data-action="close" aria-label="Вернуться на остров">${controlIcon("back")}</button><div><h1>${reachedGoal ? theme.title : "Итоги смены"}</h1><p>${reachedGoal ? "Итоги смены" : "Добыча сохранена"}</p></div></header><main>
-      <section class="m3-result-hero${reachedGoal ? "" : " m3-result-hero--plain"}"><span class="m3-result-icon">${art(reachedGoal ? "win" : "basket")}</span><h2>${title}</h2><p class="m3-lead">${detail}</p></section>
-      ${theme.kind === "resource" && (reachedGoal || reward.overflow > 0) ? `<section class="m3-result-card"><div><small>Собрано ${theme.resourceName}</small><b>${reward.collected}</b></div><div><small>${reward.bonus ? "Бонус за цель" : "Бонус не получен"}</small><b>${reward.bonus ? `+${reward.bonus}` : "—"}</b></div><div class="m3-result-total"><small>Всего на склад</small><b>${reward.credited}</b></div>${reward.overflow ? `<small>Не поместилось: ${reward.overflow}</small>` : ""}</section>
-      ${stockCard(theme, "Теперь на складе", amount, limit)}` : ""}
-      ${quizSlot}
-      <section class="m3-result-help"><b>${helpTitle}</b><p>${helpText}</p></section>
+      <section class="m3-result-hero${reachedGoal && !digFound ? "" : " m3-result-hero--plain"}"><span class="m3-result-icon">${icon}</span><h2>${title}</h2><p class="m3-lead">${detail}</p>${digFound && reward.overflow ? `<p class="m3-lead">На склад зачислено ${reward.credited}. Не поместилось: ${reward.overflow}.</p>` : ""}</section>
+      ${secondary}
+      <section class="m3-result-quiz" data-result-quiz aria-label="Вопрос после смены"></section>
     </main>
     <footer class="m3-screen-actions">
       <button class="m3-primary" data-action="${reachedGoal ? "close" : "hub"}">${reachedGoal ? "На остров" : "Выбрать смену"}</button>
       <button class="m3-secondary" data-action="${reachedGoal ? "again" : "close"}">${reachedGoal ? "Ещё одна смена" : "На остров"}</button>
     </footer></section>`;
+    renderResultQuiz();
+    if (quiz.status === "answered") renderAnswer(reward, quiz.feedback);
   }
 
   function renderResultQuiz() {
     const slot = root.querySelector<HTMLElement>("[data-result-quiz]");
-    const quiz = result?.quiz;
-    if (!slot || !quiz) return;
-    slot.hidden = false;
-    if (quiz.status !== "ready") {
-      slot.innerHTML = quiz.status === "loading"
+    if (!slot || !result) return;
+    const { quiz, reward } = result;
+    const kicker = reward.reachedGoal
+      ? `Утрой бонус  ·  с +${reward.bonus} до +${tripledPlanBonus}`
+      : `Бонус за верный ответ  ·  +${planBonus}`;
+    slot.innerHTML = `<p class="m3-quiz-kicker">${kicker}</p>`;
+    if (!("card" in quiz)) {
+      slot.insertAdjacentHTML("beforeend", quiz.status === "loading"
         ? '<p role="status">Загружаем вопрос…</p>'
-        : '<p role="status">Не удалось загрузить вопрос.</p><button type="button" class="m3-secondary" data-action="retry-quiz">Загрузить снова</button>';
+        : '<p role="status">Не удалось загрузить вопрос.</p><button type="button" class="m3-secondary" data-action="retry-quiz">Загрузить снова</button>');
       return;
     }
 
-    const { card, selectedAnswer } = quiz;
-    slot.innerHTML = '<h3 id="m3-quiz-question"></h3><div class="m3-quiz-answers" role="group" aria-labelledby="m3-quiz-question"></div>';
+    const { card } = quiz;
+    slot.insertAdjacentHTML("beforeend", '<h3 id="m3-quiz-question"></h3><div class="m3-quiz-answers" role="group" aria-labelledby="m3-quiz-question"></div>');
     slot.querySelector("h3")!.textContent = card.question;
     const answers = slot.querySelector(".m3-quiz-answers")!;
     card.answers.forEach((answer, index) => {
-      const number = index + 1;
       const button = document.createElement("button");
       button.type = "button";
+      button.className = "m3-secondary";
       button.dataset.action = "answer-quiz";
-      button.dataset.answer = String(number);
+      button.dataset.answer = String(index + 1);
       button.textContent = answer;
-      button.disabled = selectedAnswer !== undefined;
-      if (button.disabled && number === card.correctAnswerNumber) button.classList.add("is-correct");
-      if (number === selectedAnswer) button.classList.add("is-selected");
+      button.disabled = quiz.status !== "ready";
       answers.append(button);
     });
-    if (selectedAnswer !== undefined) {
-      const feedback = document.createElement("div");
-      feedback.className = "m3-quiz-feedback";
-      feedback.tabIndex = -1;
-      const label = document.createElement("strong");
-      label.textContent = selectedAnswer === card.correctAnswerNumber
-        ? "Верно!"
-        : `Верный ответ — ${card.answers[card.correctAnswerNumber - 1]}`;
-      const explanation = document.createElement("p");
-      explanation.textContent = card.explanation;
-      feedback.append(label, explanation);
-      slot.append(feedback);
+    if (quiz.status === "answering") slot.insertAdjacentHTML("beforeend", '<p role="status">Проверяем ответ…</p>');
+    if (quiz.status === "retry") {
+      slot.insertAdjacentHTML("beforeend", '<p role="status">Не удалось проверить ответ.</p><button type="button" class="m3-secondary" data-action="retry-answer">Отправить ещё раз</button>');
     }
+  }
+
+  function renderAnswer(reward: ResultState["reward"], feedback: Match3Answer) {
+    const panel = root.querySelector(".m3-result")!;
+    const icon = feedback.correct
+      ? '<circle cx="20" cy="20" r="17"/><path d="m12 20 5 5 11-11"/>'
+      : '<path d="M20 10c-5-4-10-5-16-3v24c6-2 11-1 16 3 5-4 10-5 16-3V7c-6-2-11-1-16 3v24"/>';
+    const tripled = reward.reachedGoal;
+    const bonusTitle = !feedback.correct ? "Заработанное у тебя"
+      : tripled ? `Бонус утроен до +${feedback.totalBonus}`
+      : `+${feedback.totalBonus} за верный ответ`;
+    const bonusDetail = !feedback.correct
+      ? reward.overflow ? `Зачислено за смену: ${reward.credited}. Не поместилось: ${reward.overflow}.`
+        : "На складе вся добыча и бонус за план, если ты его выполнил."
+      : feedback.overflow ? `За ответ на склад отправилось +${feedback.credited}. Не поместилось: ${feedback.overflow}.`
+      : tripled ? `За план начислено +${reward.bonus}. За ответ на склад отправилось ещё +${feedback.credited}.`
+      : `К собранной за смену добыче добавлено ${feedback.credited} единиц ресурса.`;
+    panel.querySelectorAll<HTMLElement>(":scope > header, :scope > main, :scope > footer").forEach((item) => { item.inert = true; });
+    panel.insertAdjacentHTML("beforeend", `<div class="m3-modal-backdrop">
+      <section class="m3-answer${feedback.correct ? " m3-answer--correct" : ""}" role="dialog" aria-modal="true" aria-labelledby="m3-answer-title">
+        <div class="m3-answer-summary"><svg class="m3-answer-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>
+          <h2 id="m3-answer-title" tabindex="-1"></h2><p data-explanation></p>
+        </div>
+        <section class="m3-answer-bonus"><b>${bonusTitle}</b><p>${bonusDetail}</p></section>
+        <button type="button" class="m3-primary" data-action="close">На остров</button>
+        <button type="button" class="m3-secondary" data-action="hub">Выбрать смену</button>
+      </section>
+    </div>`);
+    const heading = panel.querySelector<HTMLElement>("#m3-answer-title")!;
+    heading.textContent = feedback.correct ? `Верно! Ответ: ${feedback.correctAnswer}` : `Верный ответ: ${feedback.correctAnswer}`;
+    panel.querySelector("[data-explanation]")!.textContent = feedback.explanation;
+    heading.focus({ preventScroll: true });
   }
 
   function render() {
     if (screen === "hub") renderHub();
     else if (screen === "brief") renderBrief();
     else if (screen === "game") renderGame();
-    else {
-      renderResult();
-      renderResultQuiz();
-    }
+    else renderResult();
     root.querySelector(".m3-screen")?.insertAdjacentHTML("beforeend", overlay());
   }
 
@@ -582,8 +612,27 @@ export function mountMatchThree() {
     return undefined;
   }
 
+  function rememberResult(runId?: string) {
+    if (!storageKey) return;
+    try {
+      if (runId) sessionStorage.setItem(`${storageKey}:result`, runId);
+      else sessionStorage.removeItem(`${storageKey}:result`);
+    } catch {
+      // Итоги остаются открытыми до обновления вкладки.
+    }
+  }
+
+  function isOpenResult(runId: string) {
+    try {
+      return storageKey !== undefined && sessionStorage.getItem(`${storageKey}:result`) === runId;
+    } catch {
+      return false;
+    }
+  }
+
   function showRun(run: LocalRun) {
-    const theme = themeFor(run.shiftId, { goal: run.goal, moves: run.movesTotal });
+    const bonus = serverShifts.find((item) => item.shiftId === run.shiftId)?.goal.bonus ?? run.goal.bonus;
+    const theme = themeFor(run.shiftId, { goal: { ...run.goal, bonus }, moves: run.movesTotal });
     selectedTheme = theme;
     shift = {
       theme,
@@ -603,12 +652,15 @@ export function mountMatchThree() {
     screen = "game";
   }
 
-  function showResult(saved: Match3Result) {
+  function showResult(saved: Match3Result, restored = false) {
     rememberRun();
+    rememberResult(saved.runId);
     selectedTheme = themeFor(saved.shiftId, serverShifts.find((item) => item.shiftId === saved.shiftId));
     result = {
+      runId: saved.runId,
       theme: selectedTheme,
       digFound: saved.shiftId === "dig" && saved.goalReached,
+      quiz: { status: "loading" },
       reward: {
         collected: saved.collected,
         bonus: saved.bonus,
@@ -617,34 +669,64 @@ export function mountMatchThree() {
         reachedGoal: saved.goalReached,
       },
     };
-    if (saved.serverSavedAt >= serverSavedAt) {
+    if (!restored && saved.serverSavedAt >= serverSavedAt) {
       serverSavedAt = saved.serverSavedAt;
       warehouse = saved.warehouse;
       if (saved.dig) savedDigDepth = saved.dig.savedDepth;
       publishWarehouse();
     }
-    if (saved.dig?.revealedCell) {
+    if (!restored && saved.dig?.revealedCell) {
       window.dispatchEvent(new CustomEvent("match3:cell-revealed", { detail: saved.dig.revealedCell }));
     }
-    const stock = saved.resourceId ? warehouse[saved.resourceId] : undefined;
-    modal = stock && stock.amount >= stock.limit ? "storageFull" : undefined;
+    modal = undefined;
     screen = "result";
-    void loadResultQuiz(result);
+    root.scrollTop = 0;
+    if (!root.hidden) void loadResultQuiz(result);
   }
 
   async function loadResultQuiz(currentResult: ResultState) {
     currentResult.quiz = { status: "loading" };
     renderResultQuiz();
     try {
-      const { shiftId, questions } = await match3Api.questions(currentResult.theme.id);
-      const card = shiftId === currentResult.theme.id && questions.length
-        ? questions[Math.floor(Math.random() * questions.length)]
-        : undefined;
-      currentResult.quiz = card ? { status: "ready", card } : { status: "unavailable" };
+      const { answer, ...card } = await match3Api.question(currentResult.runId);
+      if (answer) currentResult.quiz = acceptAnswer(card, answer);
+      else currentResult.quiz = { status: "ready", card };
     } catch {
       currentResult.quiz = { status: "unavailable" };
     }
-    if (result === currentResult && screen === "result" && !root.hidden) renderResultQuiz();
+    if (result !== currentResult || screen !== "result" || root.hidden) return;
+    if (currentResult.quiz.status === "answered") render();
+    else renderResultQuiz();
+  }
+
+  function acceptAnswer(card: Match3Question, feedback: Match3Answer): ResultQuiz {
+    if (feedback.serverSavedAt >= serverSavedAt) {
+      serverSavedAt = feedback.serverSavedAt;
+      warehouse = feedback.warehouse;
+      publishWarehouse();
+    }
+    return { status: "answered", card, feedback };
+  }
+
+  async function submitAnswer(currentResult: ResultState, card: Match3Question, selectedAnswer: number) {
+    currentResult.quiz = { status: "answering", card, selectedAnswer };
+    renderResultQuiz();
+    try {
+      const feedback = await match3Api.answer(currentResult.runId, card.id, selectedAnswer);
+      currentResult.quiz = acceptAnswer(card, feedback);
+    } catch (error) {
+      if (error instanceof Match3ApiError && ["wrong_question", "idempotency_conflict"].includes(error.code)) {
+        void loadResultQuiz(currentResult);
+        return;
+      }
+      currentResult.quiz = { status: "retry", card, selectedAnswer };
+    }
+    if (result !== currentResult || screen !== "result" || root.hidden) return;
+    if (currentResult.quiz.status === "answered") render();
+    else {
+      renderResultQuiz();
+      root.querySelector<HTMLElement>('[data-action="retry-answer"]')?.focus();
+    }
   }
 
   async function loadState(next: "hub" | "brief" = "hub") {
@@ -688,12 +770,16 @@ export function mountMatchThree() {
       };
       rememberRun(run);
       showRun(run);
+    } else if (next === "hub" && state.lastResult && isOpenResult(state.lastResult.runId)) {
+      showResult({ ...state.lastResult, warehouse, serverSavedAt }, true);
     } else {
       rememberRun();
+      rememberResult();
       const id = selectedTheme.id;
       selectedTheme = themeFor(id, serverShifts.find((item) => item.shiftId === id));
       modal = undefined;
       screen = next;
+      result = undefined;
     }
   }
 
@@ -949,7 +1035,7 @@ export function mountMatchThree() {
 
   root.addEventListener("click", (event) => {
     const target = (event.target as HTMLElement).closest<HTMLElement>("[data-action], [data-cell]");
-    if (!target || busy || ((issue || modal) && !target.closest(".m3-modal"))) return;
+    if (!target || busy || result?.quiz.status === "answering" || ((issue || modal) && !target.closest(".m3-modal"))) return;
     const action = target.dataset.action;
     if (target.dataset.cell && shift) {
       const [row, column] = target.dataset.cell.split(":").map(Number);
@@ -962,21 +1048,27 @@ export function mountMatchThree() {
       return;
     } else if (action === "close-issue") issue = undefined;
     else if (action === "retry-quiz") {
-      if (screen === "result" && result?.quiz?.status === "unavailable") void loadResultQuiz(result);
+      if (screen === "result" && result?.quiz.status === "unavailable") void loadResultQuiz(result);
+      return;
+    } else if (action === "retry-answer") {
+      if (screen === "result" && result?.quiz.status === "retry") {
+        void submitAnswer(result, result.quiz.card, result.quiz.selectedAnswer);
+      }
       return;
     } else if (action === "answer-quiz") {
-      const quiz = result?.quiz;
       const answer = Number(target.dataset.answer);
-      if (screen === "result" && quiz?.status === "ready" && quiz.selectedAnswer === undefined &&
-          Number.isInteger(answer) && answer >= 1 && answer <= quiz.card.answers.length) {
-        quiz.selectedAnswer = answer;
-        renderResultQuiz();
-        root.querySelector<HTMLElement>(".m3-quiz-feedback")?.focus();
+      if (screen === "result" && result?.quiz.status === "ready" &&
+          Number.isInteger(answer) && answer >= 1 && answer <= result.quiz.card.answers.length) {
+        void submitAnswer(result, result.quiz.card, answer);
       }
       return;
     }
     else if (action === "hub") {
-      if (preview) screen = "hub";
+      rememberResult();
+      if (preview) {
+        screen = "hub";
+        result = undefined;
+      }
       else {
         void perform(loadState);
         return;
@@ -990,7 +1082,11 @@ export function mountMatchThree() {
       if (!preview) startShift();
       return;
     } else if (action === "again") {
-      if (preview) screen = "brief";
+      rememberResult();
+      if (preview) {
+        screen = "brief";
+        result = undefined;
+      }
       else {
         void perform(() => loadState("brief"));
         return;
@@ -1039,6 +1135,15 @@ export function mountMatchThree() {
     void playMove(start.position, target);
   });
   root.addEventListener("pointercancel", () => { swipeStart = undefined; });
+  root.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || result?.quiz.status !== "answered") return;
+    const [first, last] = root.querySelectorAll<HTMLButtonElement>(".m3-answer button");
+    if (!first || !last) return;
+    if (event.shiftKey ? document.activeElement !== last : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  });
   // Фиксированные состояния для визуальной проверки. В production ветка удаляется Vite.
   if (preview) {
     window.addEventListener("match3:preview", (event) => {
@@ -1046,7 +1151,7 @@ export function mountMatchThree() {
         theme: ShiftId; night: boolean; screen: Screen; modal?: Modal;
         board?: (ChipId | "digRock")[][]; moves?: number; collected?: number; depth?: number;
         charges?: number; lightningEnabled?: boolean; armed?: boolean; selected?: Position; hint?: Position[]; lightningYield?: number;
-        clearing?: Position[]; stock?: number; won?: boolean;
+        clearing?: Position[]; stock?: number; won?: boolean; question?: Match3Question; answer?: Match3Answer;
       }>).detail;
       if (busy) throw new Error("Дождитесь окончания анимации перед предпросмотром");
       document.body.classList.toggle("night", fixture.night);
@@ -1079,8 +1184,12 @@ export function mountMatchThree() {
       }
       const reward = resultReward(fixture.won ? selectedTheme.goal : (fixture.collected ?? 0), selectedTheme);
       result = fixture.screen === "result" ? {
+        runId: "",
         theme: selectedTheme, digFound: fixture.theme === "dig" && !!fixture.won,
         reward: { ...reward, credited: reward.total, overflow: 0 },
+        quiz: fixture.question
+          ? fixture.answer ? { status: "answered", card: fixture.question, feedback: fixture.answer } : { status: "ready", card: fixture.question }
+          : { status: "unavailable" },
       } : undefined;
       render();
       root.scrollTop = 0;

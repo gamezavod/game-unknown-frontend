@@ -6,5 +6,7 @@ export const match3Icons = {
   "basket": "/ui/noto-emoji/emoji_u1f9fa.svg",
   "box": "/ui/noto-emoji/emoji_u1f4e6.svg",
   "resultTree": "/ui/noto-emoji/emoji_u1f333.svg",
+  "amphora": "/ui/noto-emoji/emoji_u1f3fa.svg",
+  "woodStock": "/ui/noto-emoji/emoji_u1fab5.svg",
 } as const;
 export type Match3IconName = keyof typeof match3Icons;
