@@ -52,41 +52,42 @@ export interface MatchThreeTheme {
   contextText: string;
   fieldNote: string;
   icon: ChipId | "pot";
-  resultHelpTitle: string;
-  resultHelpText: string;
   kind: "resource" | "dig";
 }
 
+export const planBonus = 5;
+export const tripledPlanBonus = 3 * planBonus;
+
 export const matchThreeThemes: Record<ShiftId, MatchThreeTheme> = {
   sawmill: {
-    id: "sawmill", title: "Лесопилка", subtitle: "Собираем дерево", resourceName: "дерева", resourcePlural: "бревен", resourceAccusative: "дерево",
-    mainChip: "log", mainChipName: "Бревна", chips: ["log", "tree", "leaf", "acorn", "mushroom"], goal: 30, bonus: 10, moves: 24,
+    id: "sawmill", title: "Лесопилка", subtitle: "Собираем дерево", resourceName: "дерева", resourcePlural: "брёвен", resourceAccusative: "дерево",
+    mainChip: "log", mainChipName: "Брёвна", chips: ["log", "tree", "leaf", "acorn", "mushroom"], goal: 30, bonus: planBonus, moves: 24,
     workers: "2 работника: 20 базовых ходов. Лес по соседству и счастье дают ещё 4.", contextEmoji: "🌲", contextText: "Лес рядом +2 · счастье +2 хода",
-    fieldNote: "Бревна дают дерево. Остальные фишки помогают.", icon: "log", resultHelpTitle: "Добыча поможет острову", resultHelpText: "Потрать ресурсы на строительство, исследования или развитие поселения.", kind: "resource",
+    fieldNote: "Брёвна дают дерево. Остальные фишки помогают.", icon: "log", kind: "resource",
   },
   farm: {
     id: "farm", title: "Ферма", subtitle: "Собираем урожай", resourceName: "еды", resourcePlural: "колосьев", resourceAccusative: "еду",
-    mainChip: "wheat", mainChipName: "Колосья", chips: ["wheat", "carrot", "apple", "sunflower", "pumpkin"], goal: 30, bonus: 10, moves: 22,
+    mainChip: "wheat", mainChipName: "Колосья", chips: ["wheat", "carrot", "apple", "sunflower", "pumpkin"], goal: 30, bonus: planBonus, moves: 22,
     workers: "2 работника: 20 базовых ходов. Вода рядом и счастье дают еще 2.", contextEmoji: "💧", contextText: "Счастье +2 хода · вода рядом",
-    fieldNote: "Колосья дают еду. У воды они выпадают чаще.", icon: "wheat", resultHelpTitle: "Урожай поможет острову", resultHelpText: "Еда нужна жителям, новым домам и провизии для раскопок.", kind: "resource",
+    fieldNote: "Колосья дают еду. У воды они выпадают чаще.", icon: "wheat", kind: "resource",
   },
   quarry: {
     id: "quarry", title: "Каменоломня", subtitle: "Добываем камень", resourceName: "камня", resourcePlural: "камней", resourceAccusative: "камень",
-    mainChip: "rock", mainChipName: "Камни", chips: ["rock", "sand", "brick", "crystal", "clay"], goal: 30, bonus: 10, moves: 22,
+    mainChip: "rock", mainChipName: "Камни", chips: ["rock", "sand", "brick", "crystal", "clay"], goal: 30, bonus: planBonus, moves: 22,
     workers: "2 работника: 20 базовых ходов. Счастье дает еще 2.", contextEmoji: "🙂", contextText: "Счастье +2 хода",
-    fieldNote: "Камни пополняют запас для строительства.", icon: "rock", resultHelpTitle: "Камень поможет острову", resultHelpText: "Используй его для строительства и исследований.", kind: "resource",
+    fieldNote: "Камни пополняют запас для строительства.", icon: "rock", kind: "resource",
   },
   mine: {
     id: "mine", title: "Рудник", subtitle: "Добываем железо", resourceName: "железа", resourcePlural: "руды", resourceAccusative: "железо",
-    mainChip: "ore", mainChipName: "Руда", chips: ["ore", "gem", "lantern", "pickaxe", "gear"], goal: 30, bonus: 10, moves: 17,
+    mainChip: "ore", mainChipName: "Руда", chips: ["ore", "gem", "lantern", "pickaxe", "gear"], goal: 30, bonus: planBonus, moves: 17,
     workers: "1 работник: 15 базовых ходов. Счастье дает еще 2.", contextEmoji: "🙂", contextText: "Счастье +2 хода",
-    fieldNote: "Руда пополняет запас железа на острове.", icon: "pickaxe", resultHelpTitle: "Железо поможет острову", resultHelpText: "Оно пригодится для технологий и энергетических построек.", kind: "resource",
+    fieldNote: "Руда пополняет запас железа на острове.", icon: "pickaxe", kind: "resource",
   },
   dig: {
     id: "dig", title: "Раскопки", subtitle: "Ищем древнюю находку", resourceName: "глубины", resourcePlural: "ходов расчистки", resourceAccusative: "глубину",
-    mainChip: "rock", mainChipName: "Амфора", chips: ["rock", "brick", "sprout", "autumn"], goal: 1, bonus: 0, moves: 20,
+    mainChip: "rock", mainChipName: "Амфора", chips: ["rock", "brick", "sprout", "autumn"], goal: 1, bonus: planBonus, moves: 20,
     workers: "Провизия уже внесена. Глубина сохранится, если закончить смену.", contextEmoji: "🧭", contextText: "Провизия уже внесена",
-    fieldNote: "Расчисти путь: амфора должна дойти до низа.", icon: "pot", resultHelpTitle: "Амфора найдена", resultHelpText: "Находка останется в коллекции острова.", kind: "dig",
+    fieldNote: "Расчисти путь: амфора должна дойти до низа.", icon: "pot", kind: "dig",
   },
 };
 
@@ -301,6 +302,7 @@ export function amphoraAtDepth(depth: number): Position {
 }
 
 export function resultReward(collected: number, theme: MatchThreeTheme = sawmillTheme) {
-  const bonus = theme.kind === "resource" && collected >= theme.goal ? theme.bonus : 0;
-  return { collected, bonus, total: collected + bonus, reachedGoal: theme.kind === "dig" ? collected >= theme.goal : bonus > 0 };
+  const reachedGoal = collected >= theme.goal;
+  const bonus = reachedGoal ? theme.bonus : 0;
+  return { collected, bonus, total: (theme.kind === "resource" ? collected : 0) + bonus, reachedGoal };
 }
