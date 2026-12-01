@@ -1,7 +1,9 @@
 import type { Board, ChipId, ShiftId } from "./match3";
+import type { WetProgress } from "./drainage";
 import type { Axial } from "./hex";
 import { gameRequest as request, withGuestWorld } from "./game-api";
 export { GameApiError as Match3ApiError } from "./game-api";
+export { newGameId as newMatch3RunId } from "./game-api";
 
 export type ResourceId = "wood" | "food" | "stone" | "iron";
 export type Warehouse = Record<ResourceId, { amount: number; limit: number }>;
@@ -41,6 +43,15 @@ export interface Match3Result {
   goalReached: boolean;
   warehouse: Warehouse;
   dig: { savedDepth: number; revealedCell: Axial | null } | null;
+  drain?: DrainResult | null;
+}
+
+export interface DrainResult {
+  dedicated: boolean;
+  byClearing: number;
+  byPlan: number;
+  target: number;
+  remaining: number;
 }
 
 export interface Match3Question {
@@ -59,6 +70,8 @@ export interface Match3Answer {
   overflow: number;
   warehouse: Warehouse;
   serverSavedAt: number;
+  drainedCells?: number;
+  floodedCount?: number | null;
 }
 
 export interface Match3Run {
@@ -73,6 +86,7 @@ export interface Match3Run {
   revision: number;
   clientManaged: boolean;
   excavationSiteId: string | null;
+  wet?: WetProgress | null;
 }
 
 export interface Match3State {
@@ -84,6 +98,7 @@ export interface Match3State {
   shifts: ShiftView[];
   activeRun: Match3Run | null;
   lastResult: Omit<Match3Result, "serverSavedAt"> | null;
+  floodedCount?: number;
 }
 
 export interface ClientResult {
@@ -96,13 +111,7 @@ export interface ClientResult {
   digStartDepth?: number;
   excavationSiteId?: string;
   legacyRevision?: number;
-}
-
-export function newMatch3RunId() {
-  // getRandomValues работает и по HTTP в локальной сети.
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (value) =>
-    value.toString(16).padStart(2, "0"),
-  ).join("");
+  wet?: WetProgress;
 }
 
 const prefix = "/game/match3";

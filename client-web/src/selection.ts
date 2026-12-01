@@ -12,7 +12,8 @@ export function canSelectCell(
     Number.isInteger(index) &&
     index >= 0 &&
     index < cells.length &&
-    cells[index].state === "visible"
+    cells[index].state === "visible" &&
+    !cells[index].flooded
   );
 }
 /** Значения списка — исходные индексы, фильтрация не перенумеровывает карту. */

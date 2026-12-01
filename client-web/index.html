@@ -29,7 +29,10 @@
             </div>
             <div class="home-happiness"><img data-home-icon="happy" alt="" /><div><span>Счастье <small>Жителям хорошо</small></span><i><em></em></i></div><b>82 <small>/ 100</small></b></div>
           </section>
-          <button id="open-shifts" class="home-shifts" aria-label="Открыть рабочие смены"><img data-home-icon="launcher" alt="" /><span><b>Рабочие смены</b><small>Добывай ресурсы в «3 в ряд»</small></span></button>
+          <div class="home-shift-actions">
+            <button type="button" id="open-drain" class="home-shifts" hidden><img data-home-icon="wave" alt="" /><span><b data-flood-title></b><small data-flood-action>Начать смену по осушению</small></span></button>
+            <button type="button" id="open-shifts" class="home-shifts" aria-label="Открыть рабочие смены"><img data-home-icon="launcher" alt="" /><span><b>Рабочие смены</b><small data-shifts-caption>Добывай ресурсы в «3 в ряд»</small></span></button>
+          </div>
         </div>
         <main class="home-section" id="home-section" aria-labelledby="home-section-title" hidden>
           <h1 id="home-section-title" tabindex="-1"></h1>

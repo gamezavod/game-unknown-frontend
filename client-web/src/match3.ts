@@ -52,7 +52,7 @@ export interface MatchThreeTheme {
   contextText: string;
   fieldNote: string;
   icon: ChipId | "pot";
-  kind: "resource" | "dig";
+  kind: "resource" | "dig" | "drain";
 }
 
 export const planBonus = 5;
