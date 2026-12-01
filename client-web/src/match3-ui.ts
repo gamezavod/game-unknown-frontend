@@ -541,9 +541,7 @@ export function mountMatchThree() {
 
   function renderAnswer(reward: ResultState["reward"], feedback: Match3Answer) {
     const panel = root.querySelector(".m3-result")!;
-    const icon = feedback.correct
-      ? '<circle cx="20" cy="20" r="17"/><path d="m12 20 5 5 11-11"/>'
-      : '<path d="M20 10c-5-4-10-5-16-3v24c6-2 11-1 16 3 5-4 10-5 16-3V7c-6-2-11-1-16 3v24"/>';
+    const icon = renderArt(feedback.correct ? penpotVectors.checkCircle : penpotVectors.menuBook, "m3-answer-icon");
     const tripled = reward.reachedGoal;
     const bonusTitle = !feedback.correct ? "Заработанное у тебя"
       : tripled ? `Бонус утроен до +${feedback.totalBonus}`
@@ -557,7 +555,7 @@ export function mountMatchThree() {
     panel.querySelectorAll<HTMLElement>(":scope > header, :scope > main, :scope > footer").forEach((item) => { item.inert = true; });
     panel.insertAdjacentHTML("beforeend", `<div class="m3-modal-backdrop">
       <section class="m3-answer${feedback.correct ? " m3-answer--correct" : ""}" role="dialog" aria-modal="true" aria-labelledby="m3-answer-title">
-        <div class="m3-answer-summary"><svg class="m3-answer-icon" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>
+        <div class="m3-answer-summary">${icon}
           <h2 id="m3-answer-title" tabindex="-1"></h2><p data-explanation></p>
         </div>
         <section class="m3-answer-bonus"><b>${bonusTitle}</b><p>${bonusDetail}</p></section>
