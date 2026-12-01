@@ -31,6 +31,8 @@ export interface Cell extends Axial {
   building?: Building;
   /** Признак посадки для рендера, ландшафт до роста остаётся лугом. */
   sapling?: boolean;
+  /** Признак временного подтопления для сцены. Обычную воду и реки не осушаем. */
+  flooded?: boolean;
 }
 export interface MapSource {
   load(): Promise<Cell[]>;

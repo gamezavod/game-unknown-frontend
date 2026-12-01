@@ -18,6 +18,7 @@ import { mountHomeNavigation } from "./home-navigation";
 import { penpotHomeIcons } from "./penpot-home-icons";
 import { matchThreeThemes } from "./match3";
 import { renderMatch3Chip } from "./penpot-match3-tiles";
+import { floodedTitle } from "./drainage";
 import "@fontsource-variable/inter-tight";
 import "@fontsource-variable/onest";
 import "@fontsource/pt-serif/700.css";
@@ -53,6 +54,18 @@ function mountHomeHud() {
   });
 }
 
+function updateFloodHud(count: number) {
+  const button = $("open-drain");
+  button.hidden = count === 0;
+  button.querySelector("[data-flood-title]")!.textContent = floodedTitle(count);
+  button.querySelector("[data-flood-action]")!.textContent = count === 1
+    ? "Осушить оставшуюся клетку"
+    : "Начать смену по осушению";
+  $("open-shifts").querySelector("[data-shifts-caption]")!.textContent = count
+    ? "Добыча и осушение до 1 клетки"
+    : "Добывай ресурсы в «3 в ряд»";
+}
+
 async function start() {
   mountSystemTheme();
   mountHomeHud();
@@ -70,6 +83,7 @@ async function start() {
     }
   }
   let cells = snapshot ? renderCells(snapshot) : await demoMapSource.load();
+  updateFloodHud(snapshot?.floodedCells?.length ?? 0);
   if (!snapshot) {
     const visible = new Set(cells.filter((cell) => cell.state === "visible").map(hexKey));
     cells = cells.filter((cell) => cell.state === "visible" ||
@@ -106,6 +120,29 @@ async function start() {
   controls.touches.TWO = T.TOUCH.DOLLY_PAN;
   controls.minZoom = 0.5;
   controls.maxZoom = 3;
+  const raycaster = new T.Raycaster();
+  const pointer = new T.Vector2();
+  let tap: { id: number; x: number; y: number } | undefined;
+  canvas.addEventListener("pointerdown", (event) => {
+    tap = event.isPrimary && event.button === 0
+      ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+      : undefined;
+  });
+  canvas.addEventListener("pointercancel", () => { tap = undefined; });
+  canvas.addEventListener("pointermove", (event) => {
+    if (tap && event.pointerId === tap.id && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > 8) tap = undefined;
+  });
+  canvas.addEventListener("pointerup", (event) => {
+    const started = tap;
+    tap = undefined;
+    if (!started || event.pointerId !== started.id || !snapshot?.floodedCells?.length ||
+        Math.hypot(event.clientX - started.x, event.clientY - started.y) > 8) return;
+    const rect = canvas.getBoundingClientRect();
+    pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObjects(island.picking, false)[0];
+    if (hit && cells[hit.object.userData.cellIndex]?.flooded) $("open-drain").click();
+  });
   let navigationRevision = 0;
   function reset() {
     navigationRevision++;
@@ -235,6 +272,7 @@ async function start() {
     }
 
     snapshot = next;
+    updateFloodHud(next.floodedCells?.length ?? 0);
     const destination = focus ?? revealedCell;
     if (destination) {
       const index = cells.findIndex((cell) => hexKey(cell) === hexKey(destination));
@@ -260,6 +298,7 @@ async function start() {
     revealedCell = (event as CustomEvent<Axial>).detail;
     updateWorld(revealedCell);
   });
+  window.addEventListener("match3:world-changed", () => updateWorld());
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) updateWorld();
   });
@@ -303,6 +342,7 @@ async function start() {
     sky.intensity = T.MathUtils.lerp(1.45, 0.6, nightBlend);
     renderer.toneMappingExposure = T.MathUtils.lerp(1.08, 0.95, nightBlend);
     atmosphere.update(clock.elapsedTime, nightBlend);
+    island.updateFloodColors(nightBlend);
     controls.update();
     previousTarget.copy(controls.target);
     const aspect = camera.right - camera.left;

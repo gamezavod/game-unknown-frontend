@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { floodDemoFogPreview, floodDemoSave } from "./flood-demo";
 import { hexKey } from "./hex";
 import type { Cell } from "./map-data";
 import { canSelectCell } from "./selection";
@@ -34,4 +35,27 @@ test("силуэт становится открытой клеткой без �
   const expanded = renderCells({ ...initial, cells: [home, opened] });
   expect(expanded).toEqual([home, opened]);
   expect(canSelectCell(expanded, 1)).toBe(true);
+});
+
+test("на карте помечаются только подтопленные сервером гексы", () => {
+  const flooded: Cell = { q: 1, r: 0, type: "water", state: "visible", height: 0.04 };
+  const sea: Cell = { ...flooded, q: 2 };
+  const original: Cell = { ...flooded, type: "rock", height: 1.45, variant: 1 };
+  const snapshot = { serverSavedAt: 1, cells: [flooded, sea], saplings: [] };
+  const rendered = renderCells({ ...snapshot, floodedCells: [original] });
+  expect(rendered).toEqual([{ ...original, flooded: true }, sea]);
+  expect(canSelectCell(rendered, 0)).toBe(false);
+  expect(renderCells(snapshot)).toEqual([flooded, sea]);
+});
+
+test("демо показывает соседние закрытые клетки после загрузки серверного сохранения", () => {
+  const { world, floodedCells } = JSON.parse(floodDemoSave()).progress;
+  const fogPreview = floodDemoFogPreview(world.cells);
+  const cells = renderCells({ serverSavedAt: 1, cells: world.cells, saplings: [], fogPreview, floodedCells });
+
+  expect(cells.filter((cell) => cell.flooded)).toHaveLength(5);
+  expect(fogPreview.length).toBeGreaterThan(0);
+  expect(cells.slice(-fogPreview.length)).toEqual(fogPreview);
+  expect(fogPreview.every((cell) => cell.state === "unexplored")).toBe(true);
+  expect(canSelectCell(cells, cells.length - 1)).toBe(false);
 });

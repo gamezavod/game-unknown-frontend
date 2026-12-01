@@ -1,6 +1,6 @@
-import { gameRequest, withGuestWorld } from "./game-api";
+import { floodDemo, gameRequest, withGuestWorld } from "./game-api";
 import { hexKey, type Axial } from "./hex";
-import { parseCells, type Cell } from "./map-data";
+import { isWaterTerrain, parseCells, type Cell } from "./map-data";
 
 interface StoredWorld {
   serverSavedAt: number;
@@ -19,6 +19,7 @@ export interface IslandSnapshot {
   saplings: Sapling[];
   fogPreview?: Cell[];
   generatorVersion?: number;
+  floodedCells?: Cell[];
 }
 
 function readWorld(response: StoredWorld): IslandSnapshot {
@@ -29,6 +30,11 @@ function readWorld(response: StoredWorld): IslandSnapshot {
   }
   const cells = parseCells(progress.world?.cells);
   const saplings = progress.saplings as Sapling[];
+  const floodedCells = parseCells(progress.floodedCells ?? [], true);
+  const byKey = new Map(cells.map((cell) => [hexKey(cell), cell]));
+  if (floodedCells.some((cell) => isWaterTerrain(cell.type) || cell.type === "fog" || byKey.get(hexKey(cell))?.type !== "water")) {
+    throw new Error("Неверные данные о подтоплении");
+  }
   const fogPreview = response.fogPreview === undefined ? undefined : parseCells(response.fogPreview, true);
   if (fogPreview?.some((cell) => cell.state !== "unexplored" || cell.building || cell.type === "fog" || cell.type === "water")) {
     throw new Error("Неверные данные о границе тумана");
@@ -38,22 +44,36 @@ function readWorld(response: StoredWorld): IslandSnapshot {
     saplings,
     fogPreview,
     generatorVersion: progress.world.generatorVersion,
+    floodedCells,
     serverSavedAt: response.serverSavedAt,
   };
 }
 
-/** Силуэты относятся к сцене и не входят в сохранённую территорию. */
+/** Сцена получает исходный рельеф под водой и силуэты закрытой территории. */
 export function renderCells(snapshot: IslandSnapshot): Cell[] {
   const planted = new Set(snapshot.saplings.map(hexKey));
   const opened = new Set(snapshot.cells.map(hexKey));
+  const flooded = new Map(snapshot.floodedCells?.map((cell) => [hexKey(cell), cell]));
   return [
-    ...snapshot.cells.map((cell) => planted.has(hexKey(cell)) ? { ...cell, sapling: true } : cell),
+    ...snapshot.cells.map((cell) => {
+      const key = hexKey(cell);
+      const submerged = flooded.get(key);
+      if (submerged) return { ...submerged, flooded: true };
+      return planted.has(key) ? { ...cell, sapling: true } : cell;
+    }),
     ...(snapshot.fogPreview ?? []).filter((cell) => !opened.has(hexKey(cell))),
   ];
 }
 
 export const worldApi = {
   load() {
-    return withGuestWorld(async () => readWorld(await gameRequest<StoredWorld>("/game/progress")));
+    return withGuestWorld(async () => {
+      const world = readWorld(await gameRequest<StoredWorld>("/game/progress"));
+      if (import.meta.env.DEV && floodDemo && world.generatorVersion === 1 && !world.fogPreview?.length) {
+        const { floodDemoFogPreview } = await import("./flood-demo");
+        world.fogPreview = floodDemoFogPreview(world.cells);
+      }
+      return world;
+    });
   },
 };

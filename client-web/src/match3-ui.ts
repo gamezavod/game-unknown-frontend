@@ -3,12 +3,14 @@ import { syncBrowserTheme } from "./theme";
 import { penpotVectors } from "./penpot-vectors";
 import { match3Tile, renderMatch3Chip, renderMatch3Tile } from "./penpot-match3-tiles";
 import { movesLabel, shiftMovesDescription, workersLabel } from "./match3-copy";
+import { clearWetCells, drainageMoves, drainedTitle, islandCellCount, startWetProgress, type WetProgress } from "./drainage";
 import {
   amphoraAtDepth,
   areAdjacent,
   attemptMove,
   boardSize,
   createBoard,
+  findMatches,
   findPossibleMoves,
   matchThreeThemes,
   planBonus,
@@ -16,6 +18,7 @@ import {
   resultReward,
   samePosition,
   strikeRow,
+  swap,
   tripledPlanBonus,
   type Board,
   type CascadeResult,
@@ -30,6 +33,7 @@ import {
   Match3ApiError,
   newMatch3RunId,
   type ClientResult,
+  type DrainResult,
   type Goal,
   type Match3Answer,
   type Match3Question,
@@ -57,6 +61,7 @@ interface Shift {
   lightningEnabled: boolean;
   /** После нажатия молнии следующая выбранная фишка задает очищаемый ряд. */
   lightningArmed: boolean;
+  wet?: WetProgress;
 }
 
 interface LocalRun extends ClientResult {
@@ -75,6 +80,7 @@ interface ResultState {
   theme: MatchThreeTheme;
   digFound: boolean;
   quiz: ResultQuiz;
+  drain?: DrainResult;
 }
 
 type ResultQuiz =
@@ -109,9 +115,9 @@ function stockCard(theme: MatchThreeTheme, label: string, amount: number, limit:
 }
 
 const shiftControls = {
-  pause: "M6 3.33v9.34m4-9.34v9.34",
-  hint: "M6 12h4m-3.33 2.67h2.66M5.67 10.33C5 9.33 3.33 8.6 3.33 6.33a4.67 4.67 0 0 1 9.34 0c0 2.27-1.67 3-2.34 4",
-  lightning: "M8.67 1.33l-6 7.34h4.66l-.66 6 6.66-8H8.67l.66-5.34Z",
+  pause: "M6 3.333V12.667M10 3.333V12.667",
+  hint: "M6 12H10M6.667 14.666H9.333M5.667 10.334C5 9.334 3.333 8.6 3.333 6.334C3.333 3.756 5.423 1.666 8 1.666C10.577 1.666 12.667 3.756 12.667 6.334C12.667 8.6 11 9.334 10.333 10.334",
+  lightning: "M8.667 1.334L2.667 8.666H7.333L6.667 14.666L13.333 6.666H8.667L9.333 1.334H8.667",
 } as const;
 
 function shiftControl(name: keyof typeof shiftControls) {
@@ -148,6 +154,8 @@ export function mountMatchThree() {
   let issue: { message: string; retry?: () => Promise<void> } | undefined;
   /** Раскопки сохраняют прогресс, если в смене закончились ходы. */
   let savedDigDepth = 0;
+  let floodedCount = 0;
+  let requestedDrain = false;
   let result: ResultState | undefined;
   let swipeStart:
     | { position: Position; clientX: number; clientY: number; pointerId: number }
@@ -171,7 +179,8 @@ export function mountMatchThree() {
     document.body.classList.remove("match3-open");
     syncBrowserTheme();
   };
-  const open = () => {
+  const open = (dedicated = false) => {
+    requestedDrain = dedicated;
     root.hidden = false;
     document.body.classList.add("match3-open");
     modal = undefined;
@@ -179,7 +188,8 @@ export function mountMatchThree() {
     render();
     if (!preview) void perform(loadState);
   };
-  entry.addEventListener("click", open);
+  entry.addEventListener("click", () => open());
+  $("#open-drain").addEventListener("click", () => open(true));
 
   function potPosition() {
     return shift?.amphora ?? undefined;
@@ -207,6 +217,7 @@ export function mountMatchThree() {
     const hinted = new Set(hint.map(positionKey));
     const falling = new Set(dropping.map(positionKey));
     const cleared = new Set(clearing.map(positionKey));
+    const wet = new Set(shift.wet?.remaining.map(positionKey));
     const pot = potPosition();
     return `<div class="m3-board" role="grid" aria-label="Игровое поле 8 на 8">${shift.board
       .map((row, rowIndex) =>
@@ -216,6 +227,7 @@ export function mountMatchThree() {
             const isPot = samePosition(pot, position);
             const renderedChip = board[rowIndex][column];
             const { file, label } = match3Tile(themeId, isPot ? "pot" : renderedChip);
+            const isWet = wet.has(positionKey(position));
             const swapTarget =
               swapping && samePosition(swapping[0], position)
                 ? swapping[1]
@@ -243,6 +255,7 @@ export function mountMatchThree() {
                 : "";
             const classes = [
               "m3-chip",
+              isWet ? "is-wet" : "",
               isPot ? "m3-chip--pot" : "",
               samePosition(selected, position) ? "is-selected" : "",
               hinted.has(positionKey(position)) ? "is-hinted" : "",
@@ -254,7 +267,7 @@ export function mountMatchThree() {
               .filter(Boolean)
               .join(" ");
             const content = renderMatch3Tile(file, "m3-chip-art");
-            return `<button class="${classes}"${swapStyle} role="gridcell" data-cell="${rowIndex}:${column}" aria-label="${label}" aria-pressed="${samePosition(selected, position)}"${isPot ? " disabled" : ""}>${content}</button>`;
+            return `<button class="${classes}"${swapStyle} role="gridcell" data-cell="${rowIndex}:${column}" aria-label="${label}${isWet ? ", мокрая ячейка" : ""}" aria-pressed="${samePosition(selected, position)}"${isPot ? " disabled" : ""}>${content}</button>`;
           })
           .join(""),
       )
@@ -276,21 +289,22 @@ export function mountMatchThree() {
     const moves = root.querySelector<HTMLElement>("[data-match-moves]");
     const movesCaption = root.querySelector<HTMLElement>("[data-match-moves-label]");
     const progress = root.querySelector<HTMLElement>("[data-match-progress]");
-    if (amount)
-      amount.textContent =
-        shift.theme.kind === "dig"
-          ? `${shift.digDepth >= shift.digTarget ? 1 : 0} / 1`
-          : `${shift.collected} / ${shift.theme.goal}`;
+    const { current, progress: fraction } = gameProgress(shift);
+    if (amount) amount.textContent = `${current} / ${shift.theme.goal}`;
     if (moves) moves.textContent = String(shift.moves);
     if (movesCaption) movesCaption.textContent = movesLabel(shift.moves);
     if (progress) {
-      const value =
-        shift.theme.kind === "dig"
-          ? Math.min(100, (shift.digDepth / shift.digTarget) * 100)
-          : Math.min(100, (shift.collected / shift.theme.goal) * 100);
-      progress.style.width = `${value}%`;
+      progress.style.width = `${Math.min(100, fraction * 100)}%`;
     }
+    const wetCount = root.querySelector<HTMLElement>("[data-wet-count]");
+    if (wetCount && shift.wet) wetCount.textContent = `Осушение · ${shift.wet.cleared} / ${shift.wet.target}`;
     updateGameActions();
+  }
+
+  function gameProgress(current: Shift) {
+    if (current.theme.kind === "dig") return { current: Number(current.digDepth >= current.digTarget), progress: current.digDepth / current.digTarget };
+    const amount = current.wet?.dedicated ? current.wet.cleared : current.collected;
+    return { current: amount, progress: amount / current.theme.goal };
   }
 
   function gameInstruction() {
@@ -304,9 +318,9 @@ export function mountMatchThree() {
     if (clearing.length) return "Совпадение! Фишки исчезают.";
     if (boardPhase === "drop") return "Новые фишки заполняют поле.";
     if (selected) return "Выбери соседнюю фишку для обмена.";
-    if (shift.theme.id === "sawmill" && shift.moves === 1)
+    if (shift.theme.id === "sawmill" && shift.theme.kind === "resource" && shift.moves === 1)
       return `Последний ход: собери ещё ${Math.max(0, shift.theme.goal - shift.collected)} бревна для бонуса.`;
-    return shift.theme.kind === "dig" ? shift.theme.fieldNote : "";
+    return shift.theme.kind === "resource" ? "" : shift.theme.fieldNote;
   }
 
   function gameContext() {
@@ -363,12 +377,17 @@ export function mountMatchThree() {
     } as const;
     let content: string;
     if (modal === "pause") {
-      const pauseStatus = activeRun?.pendingPause ? "Сохраняем прогресс…" : "Добыча сохранится";
+      const isDrain = !!shift?.wet?.dedicated;
+      const pauseStatus = activeRun?.pendingPause ? "Сохраняем прогресс…" : isDrain ? "Осушение учтём в итогах" : "Добыча сохранится";
       const saving = activeRun?.pendingPause ? " disabled" : "";
-      content = `<button class="m3-secondary m3-pause-rules" data-action="rules"${saving}>Правила</button><h2>Смена на паузе</h2><p>Продолжи или заверши сейчас. Вся собранная добыча останется у тебя.</p><strong class="m3-modal-resource">${art("backpack", "m3-inline-art")}<span aria-live="polite">${pauseStatus}</span></strong><button class="m3-primary" data-action="resume"${saving}>Продолжить смену</button><button class="m3-secondary" data-action="finish"${saving}>Завершить смену</button>`;
+      const detail = isDrain ? "Продолжи или заверши сейчас. Каждая очищенная пара мокрых ячеек возвращает клетку острова." : "Продолжи или заверши сейчас. Вся собранная добыча останется у тебя.";
+      content = `<button class="m3-secondary m3-pause-rules" data-action="rules"${saving}>Правила</button><h2>Смена на паузе</h2><p>${detail}</p><strong class="m3-modal-resource">${art(isDrain ? "waterDrop" : "backpack", "m3-inline-art")}<span aria-live="polite">${pauseStatus}</span></strong><button class="m3-primary" data-action="resume"${saving}>Продолжить смену</button><button class="m3-secondary" data-action="finish"${saving}>Завершить смену</button>`;
     } else if (modal === "rules") {
       const apple = renderArt("/ui/noto-emoji/emoji_u1f34e.svg", "m3-rule-chip");
-      content = `<h2>Как играть</h2><div class="m3-rules-example" aria-hidden="true">${apple.repeat(3)}</div><p>Нажми на фишку, затем на соседнюю. Три одинаковых по горизонтали или вертикали исчезают. Неудачный обмен не тратит ход.</p><p>Каждая главная фишка даёт 1 ресурс. План даёт +${planBonus}. Верный ответ утроит бонус до +${tripledPlanBonus}, а без плана принесёт +${planBonus}.</p><p>В раскопках опусти амфору до нижнего края. Находка открывает участок, бонус выдаётся едой. Глубина сохраняется.</p><button class="m3-primary" data-action="close-modal">Понятно, играем!</button>`;
+      const instructions = shift?.wet?.dedicated
+        ? "<p>Собирай ряды на мокрых ячейках. Каждые две очищенные ячейки возвращают одну клетку острова.</p><p>Ещё по одной клетке можно вернуть за выполненный план и верный ответ после смены.</p>"
+        : `<p>Каждая главная фишка даёт 1 ресурс. План даёт +${planBonus}. Верный ответ утроит бонус до +${tripledPlanBonus}, а без плана принесёт +${planBonus}.</p><p>В раскопках опусти амфору до нижнего края. Находка открывает участок, бонус выдаётся едой. Глубина сохраняется.</p>`;
+      content = `<h2>Как играть</h2><div class="m3-rules-example" aria-hidden="true">${apple.repeat(3)}</div><p>Нажми на фишку, затем на соседнюю. Три одинаковых по горизонтали или вертикали исчезают. Неудачный обмен не тратит ход.</p>${instructions}<button class="m3-primary" data-action="close-modal">Понятно, играем!</button>`;
     } else {
       const info = details[modal];
       const icon = info.icon === "lightning" || info.icon === "hint" ? shiftControl(info.icon) : art(info.icon);
@@ -434,9 +453,11 @@ export function mountMatchThree() {
     if (!shift) return;
     const theme = shift.theme;
     const isDig = theme.kind === "dig";
-    const currentValue = isDig ? Number(shift.digDepth >= shift.digTarget) : shift.collected;
-    const goalArt = renderMatch3Chip(theme.id, isDig ? "pot" : theme.mainChip, "m3-resource-art");
-    const progress = isDig ? shift.digDepth / shift.digTarget : shift.collected / theme.goal;
+    const dedicated = !!shift.wet?.dedicated;
+    const { current, progress } = gameProgress(shift);
+    const goalArt = dedicated
+      ? art("waterDrop", "m3-resource-art")
+      : renderMatch3Chip(theme.id, isDig ? "pot" : theme.mainChip, "m3-resource-art");
     root.innerHTML = `<section class="m3-screen m3-game${nightClass()}" data-shift="${theme.id}">
       <header class="m3-game-heading">
         <h1>${theme.title}</h1>
@@ -447,7 +468,7 @@ export function mountMatchThree() {
         <section class="m3-game-panel" aria-label="Цель и поле смены">
           <div class="m3-game-stats">
             <div class="m3-progress">${goalArt}<div class="m3-goal-text">
-              <small>${theme.mainChipName}</small><b data-match-amount>${currentValue} / ${theme.goal}</b>
+              <small>${theme.mainChipName}</small><b data-match-amount>${current} / ${theme.goal}</b>
               <i><em data-match-progress style="width:${Math.min(100, progress * 100)}%"></em></i>
               ${isDig ? "<small>Опусти к нижнему краю</small>" : ""}
             </div></div>
@@ -457,17 +478,26 @@ export function mountMatchThree() {
         </section>
         <p class="m3-field-note" data-match-field-note aria-live="polite">${gameInstruction()}</p>
         <div class="m3-actions">
-          <div class="m3-reward-note"><small>${isDig ? "Награда" : "Бонус за цель"}</small><strong>${isDig ? `Участок и +${theme.bonus} еды` : `+${theme.bonus} ${theme.resourceName}`}</strong></div>
+          <div class="m3-reward-note"><small>${dedicated ? "За план смены" : isDig ? "Награда" : "Бонус за цель"}</small><strong>${dedicated ? "+1 клетка" : isDig ? `Участок и +${theme.bonus} еды` : `+${theme.bonus} ${theme.resourceName}`}</strong></div>
           <button class="m3-shift-button" data-action="hint">${shiftControl("hint")}Подсказка</button>
           <button class="m3-shift-button m3-lightning${shift.lightningCharges > 0 ? " is-powered" : ""}" data-action="lightning" aria-pressed="${shift.lightningArmed}">${shiftControl("lightning")}<span data-lightning-label>${lightningLabel()}</span></button>
         </div>
+        ${shift.wet && !dedicated ? drainCard(`Осушение · ${shift.wet.cleared} / ${shift.wet.target}`, "Убери воду с двух ячеек и верни 1 клетку острова.") : ""}
       </main>
     </section>`;
   }
 
+  function drainCard(title: string, detail: string) {
+    return `<section class="m3-drain-card">${art("waterDrop", "m3-drain-art")}<div><b data-wet-count>${title}</b><small>${detail}</small></div></section>`;
+  }
+
   function renderResult() {
     if (!result) return;
-    const { theme, reward, digFound, quiz } = result;
+    const { theme, reward, digFound, quiz, drain } = result;
+    if (drain?.dedicated) {
+      renderDrainResult(result, drain);
+      return;
+    }
     const { amount, limit } = stockFor(theme.id);
     const { reachedGoal } = reward;
     const total = reward.collected + reward.bonus;
@@ -482,7 +512,7 @@ export function mountMatchThree() {
           : "Вся добыча уже на складе. Даже без плана можно заработать бонус за ответ.";
     const secondary = digFound
       ? `<section class="m3-dig-discovery">${art("resultTree", "m3-dig-tree")}<span><b>Новый участок</b><p>Новые места для построек и развития острова.</p></span></section>`
-      : theme.kind === "resource" && (reachedGoal || reward.overflow > 0)
+      : theme.kind === "resource" && (reachedGoal || reward.overflow > 0 || !!drain?.byClearing)
         ? `<section class="m3-result-card">
             <div><small>Собрано ${theme.resourceName}</small><b>${reward.collected}</b></div>
             <div><small>Бонус за цель</small><b>${reward.bonus ? `+${reward.bonus}` : "—"}</b></div>
@@ -494,6 +524,7 @@ export function mountMatchThree() {
     root.innerHTML = `<section class="m3-screen m3-result${nightClass()}"><header class="m3-header"><button class="m3-icon-button" data-action="close" aria-label="Вернуться на остров">${controlIcon("back")}</button><div><h1>${reachedGoal ? theme.title : "Итоги смены"}</h1><p>${reachedGoal ? "Итоги смены" : "Добыча сохранена"}</p></div></header><main>
       <section class="m3-result-hero${reachedGoal && !digFound ? "" : " m3-result-hero--plain"}"><span class="m3-result-icon">${icon}</span><h2>${title}</h2><p class="m3-lead">${detail}</p>${digFound && reward.overflow ? `<p class="m3-lead">На склад зачислено ${reward.credited}. Не поместилось: ${reward.overflow}.</p>` : ""}</section>
       ${secondary}
+      ${drain?.byClearing ? drainCard(drainedTitle(drain.byClearing), floodRemaining(drain.remaining)) : ""}
       <section class="m3-result-quiz" data-result-quiz aria-label="Вопрос после смены"></section>
     </main>
     <footer class="m3-screen-actions">
@@ -504,11 +535,40 @@ export function mountMatchThree() {
     if (quiz.status === "answered") renderAnswer(reward, quiz.feedback);
   }
 
+  function floodRemaining(count: number) {
+    return count === 0 ? "Возвращены все клетки острова." : `На острове ещё ${islandCellCount(count)} под водой.`;
+  }
+
+  function renderDrainResult(current: ResultState, drain: DrainResult) {
+    const total = drain.byClearing + drain.byPlan;
+    const { quiz, reward } = current;
+    root.innerHTML = `<section class="m3-screen m3-result m3-drain-result${nightClass()}">
+      <header class="m3-header"><button class="m3-icon-button" data-action="close" aria-label="Вернуться на остров">${controlIcon("back")}</button><div><h1>Осушение</h1><p>Итоги смены</p></div></header>
+      <main>
+        <section class="m3-result-hero"><span class="m3-result-icon">${art("island")}</span>
+          <h2>${drainedTitle(total)}</h2>
+          <p class="m3-lead">${drain.remaining ? "Ещё 1 клетка за верный ответ." : floodRemaining(0)}</p>
+        </section>
+        <section class="m3-result-card">
+          <div><small>За очищенные ячейки</small><b>${islandCellCount(drain.byClearing)}</b></div>
+          <div><small>За выполненный план</small><b>${drain.byPlan ? `+${islandCellCount(drain.byPlan)}` : "—"}</b></div>
+          <div class="m3-result-total"><small>Всего возвращено</small><b>${total} / ${drain.target}</b></div>
+        </section>
+        ${drain.remaining ? '<section class="m3-result-quiz" data-result-quiz aria-label="Вопрос после смены"></section>' : ""}
+      </main>
+      <footer class="m3-screen-actions"><button class="m3-primary" data-action="close">На остров</button>
+        ${drain.remaining ? '<button class="m3-secondary" data-action="drain">Ещё одна смена</button>' : ""}
+      </footer>
+    </section>`;
+    renderResultQuiz();
+    if (quiz.status === "answered") renderAnswer(reward, quiz.feedback, drain);
+  }
+
   function renderResultQuiz() {
     const slot = root.querySelector<HTMLElement>("[data-result-quiz]");
     if (!slot || !result) return;
     const { quiz, reward } = result;
-    const kicker = reward.reachedGoal
+    const kicker = result.drain?.dedicated ? "За верный ответ · +1 клетка" : reward.reachedGoal
       ? `Утрой бонус  ·  с +${reward.bonus} до +${tripledPlanBonus}`
       : `Бонус за верный ответ  ·  +${planBonus}`;
     slot.innerHTML = `<p class="m3-quiz-kicker">${kicker}</p>`;
@@ -539,14 +599,16 @@ export function mountMatchThree() {
     }
   }
 
-  function renderAnswer(reward: ResultState["reward"], feedback: Match3Answer) {
+  function renderAnswer(reward: ResultState["reward"], feedback: Match3Answer, drain?: DrainResult) {
     const panel = root.querySelector(".m3-result")!;
     const icon = renderArt(feedback.correct ? penpotVectors.checkCircle : penpotVectors.menuBook, "m3-answer-icon");
     const tripled = reward.reachedGoal;
-    const bonusTitle = !feedback.correct ? "Заработанное у тебя"
+    const bonusTitle = drain ? feedback.drainedCells ? "+1 клетка за верный ответ" : "Итог осушения"
+      : !feedback.correct ? "Заработанное у тебя"
       : tripled ? `Бонус утроен до +${feedback.totalBonus}`
       : `+${feedback.totalBonus} за верный ответ`;
-    const bonusDetail = !feedback.correct
+    const bonusDetail = drain ? floodRemaining(feedback.floodedCount ?? drain.remaining)
+      : !feedback.correct
       ? reward.overflow ? `Зачислено за смену: ${reward.credited}. Не поместилось: ${reward.overflow}.`
         : "На складе вся добыча и бонус за план, если ты его выполнил."
       : feedback.overflow ? `За ответ на склад отправилось +${feedback.credited}. Не поместилось: ${feedback.overflow}.`
@@ -560,11 +622,13 @@ export function mountMatchThree() {
         </div>
         <section class="m3-answer-bonus"><b>${bonusTitle}</b><p>${bonusDetail}</p></section>
         <button type="button" class="m3-primary" data-action="close">На остров</button>
-        <button type="button" class="m3-secondary" data-action="hub">Выбрать смену</button>
+        ${drain ? "" : '<button type="button" class="m3-secondary" data-action="hub">Выбрать смену</button>'}
       </section>
     </div>`);
     const heading = panel.querySelector<HTMLElement>("#m3-answer-title")!;
-    heading.textContent = feedback.correct ? `Верно! Ответ: ${feedback.correctAnswer}` : `Верный ответ: ${feedback.correctAnswer}`;
+    heading.textContent = feedback.correct
+      ? `Верно! Ответ: ${feedback.correctAnswer}`
+      : `Верный ответ: ${feedback.correctAnswer}`;
     panel.querySelector("[data-explanation]")!.textContent = feedback.explanation;
     heading.focus({ preventScroll: true });
   }
@@ -630,7 +694,17 @@ export function mountMatchThree() {
 
   function showRun(run: LocalRun) {
     const bonus = serverShifts.find((item) => item.shiftId === run.shiftId)?.goal.bonus ?? run.goal.bonus;
-    const theme = themeFor(run.shiftId, { goal: { ...run.goal, bonus }, moves: run.movesTotal });
+    const base = themeFor(run.shiftId, { goal: { ...run.goal, bonus }, moves: run.movesTotal });
+    const theme: MatchThreeTheme = run.wet?.dedicated ? {
+      ...base,
+      title: "Осушение",
+      mainChipName: "Мокрые ячейки",
+      kind: "drain",
+      goal: run.wet.target,
+      bonus: 0,
+      contextText: "До 5 клеток острова за смену",
+      fieldNote: "Собирай ряды на мокрых ячейках. 2 ячейки — 1 гекс.",
+    } : base;
     selectedTheme = theme;
     shift = {
       theme,
@@ -643,6 +717,7 @@ export function mountMatchThree() {
       lightningCharges: run.chargesLeft,
       lightningEnabled: run.lightningEnabled,
       lightningArmed: false,
+      wet: run.wet,
     };
     selected = undefined;
     hint = [];
@@ -659,6 +734,7 @@ export function mountMatchThree() {
       theme: selectedTheme,
       digFound: saved.shiftId === "dig" && saved.goalReached,
       quiz: { status: "loading" },
+      drain: saved.drain ?? undefined,
       reward: {
         collected: saved.collected,
         bonus: saved.bonus,
@@ -671,15 +747,19 @@ export function mountMatchThree() {
       serverSavedAt = saved.serverSavedAt;
       warehouse = saved.warehouse;
       if (saved.dig) savedDigDepth = saved.dig.savedDepth;
+      if (saved.drain) floodedCount = saved.drain.remaining;
       publishWarehouse();
     }
     if (!restored && saved.dig?.revealedCell) {
       window.dispatchEvent(new CustomEvent("match3:cell-revealed", { detail: saved.dig.revealedCell }));
     }
+    if (!restored && saved.drain && (saved.drain.byClearing || saved.drain.byPlan)) {
+      window.dispatchEvent(new Event("match3:world-changed"));
+    }
     modal = undefined;
     screen = "result";
     root.scrollTop = 0;
-    if (!root.hidden) void loadResultQuiz(result);
+    if (!root.hidden && (!saved.drain?.dedicated || saved.drain.remaining)) void loadResultQuiz(result);
   }
 
   async function loadResultQuiz(currentResult: ResultState) {
@@ -701,6 +781,7 @@ export function mountMatchThree() {
     if (feedback.serverSavedAt >= serverSavedAt) {
       serverSavedAt = feedback.serverSavedAt;
       warehouse = feedback.warehouse;
+      if (feedback.floodedCount != null) floodedCount = feedback.floodedCount;
       publishWarehouse();
     }
     return { status: "answered", card, feedback };
@@ -712,6 +793,7 @@ export function mountMatchThree() {
     try {
       const feedback = await match3Api.answer(currentResult.runId, card.id, selectedAnswer);
       currentResult.quiz = acceptAnswer(card, feedback);
+      if (feedback.drainedCells) window.dispatchEvent(new Event("match3:world-changed"));
     } catch (error) {
       if (error instanceof Match3ApiError && ["wrong_question", "idempotency_conflict"].includes(error.code)) {
         void loadResultQuiz(currentResult);
@@ -727,8 +809,10 @@ export function mountMatchThree() {
     }
   }
 
-  async function loadState(next: "hub" | "brief" = "hub") {
+  async function loadState(next: "hub" | "brief" | "drain" = "hub") {
     const state = await match3Api.state();
+    if (requestedDrain) next = "drain";
+    requestedDrain = false;
     const key = "match3:run:" + state.playerId;
     const currentRun = key === storageKey ? activeRun : undefined;
     storageKey = key;
@@ -737,6 +821,7 @@ export function mountMatchThree() {
     warehouse = state.warehouse;
     serverShifts = state.shifts;
     savedDigDepth = state.digDepth;
+    floodedCount = state.floodedCount ?? 0;
     excavationSiteId = state.excavation?.siteId;
     lastLightningYield = undefined;
     clearAnimation();
@@ -762,9 +847,10 @@ export function mountMatchThree() {
         digDepth: serverRun.digDepth, legacyRevision: serverRun.revision,
         excavationSiteId: serverRun.shiftId === "dig" ? excavationSiteId : undefined,
         digStartDepth: serverRun.shiftId === "dig" ? savedDigDepth : undefined,
-        movesTotal: rules?.moves ?? serverRun.movesLeft,
-        lightningEnabled: (rules?.charges ?? serverRun.chargesLeft) > 0,
+        movesTotal: serverRun.wet?.dedicated ? drainageMoves : rules?.moves ?? serverRun.movesLeft,
+        lightningEnabled: !serverRun.wet?.dedicated && (rules?.charges ?? serverRun.chargesLeft) > 0,
         paused: serverRun.clientManaged,
+        wet: serverRun.wet ?? undefined,
       };
       rememberRun(run);
       showRun(run);
@@ -776,12 +862,17 @@ export function mountMatchThree() {
       const id = selectedTheme.id;
       selectedTheme = themeFor(id, serverShifts.find((item) => item.shiftId === id));
       modal = undefined;
-      screen = next;
+      screen = next === "brief" ? "brief" : "hub";
       result = undefined;
+      if (next === "drain") {
+        if (floodedCount) startShift(true);
+        else issue = { message: "На острове сейчас нет подтопленных клеток." };
+      }
     }
   }
 
   function shiftEnded(run: LocalRun) {
+    if (run.wet?.dedicated) return run.movesLeft === 0 || run.wet.cleared === run.wet.target;
     return run.movesLeft === 0 || (run.shiftId === "dig"
       ? run.digDepth >= (run.goal.targetDepth ?? 6)
       : run.collected >= run.goal.target);
@@ -837,10 +928,10 @@ export function mountMatchThree() {
     }
   }
 
-  function startShift() {
-    const id = selectedTheme.id;
+  function startShift(dedicated = false) {
+    const id = dedicated ? "sawmill" : selectedTheme.id;
     const rules = serverShifts.find((item) => item.shiftId === id);
-    if (!rules?.available) {
+    if (!rules || (!dedicated && !rules.available)) {
       const reason = rules?.reasons[0];
       modal = reason && errorModals[reason.code];
       if (!modal) issue = { message: reason?.code === "no_excavation_site"
@@ -851,11 +942,14 @@ export function mountMatchThree() {
     }
     const depth = id === "dig" ? savedDigDepth : 0;
     const amphora = id === "dig" ? amphoraAtDepth(depth) : null;
+    const moves = dedicated ? drainageMoves : rules.moves;
+    const charges = dedicated ? 0 : rules.charges;
     const run: LocalRun = {
       runId: newMatch3RunId(), shiftId: id, goal: rules.goal,
-      board: createBoard(selectedTheme.chips, Math.random, boardSize, amphora),
-      movesLeft: rules.moves, movesTotal: rules.moves, chargesLeft: rules.charges,
-      lightningEnabled: rules.charges > 0, collected: 0, digDepth: depth,
+      board: createBoard(matchThreeThemes[id].chips, Math.random, boardSize, amphora),
+      movesLeft: moves, movesTotal: moves, chargesLeft: charges,
+      lightningEnabled: charges > 0, collected: 0, digDepth: depth,
+      wet: id !== "dig" ? startWetProgress(floodedCount, dedicated) : undefined,
       excavationSiteId: id === "dig" ? excavationSiteId : undefined,
       digStartDepth: id === "dig" ? depth : undefined,
     };
@@ -918,6 +1012,7 @@ export function mountMatchThree() {
       }
       boardPhase = "drop";
       shift.collected += step.earned;
+      shift.wet = clearWetCells(shift.wet, step.cleared);
       shift.amphora = step.amphoraAfter;
       if (step.amphoraAfter) shift.digDepth = step.amphoraAfter.row - 1;
       updateGameFrame();
@@ -930,6 +1025,7 @@ export function mountMatchThree() {
       ...run, board: cascade.board, movesLeft, chargesLeft,
       collected: run.collected + cascade.collected,
       digDepth: cascade.amphora ? cascade.amphora.row - 1 : 0,
+      wet: clearWetCells(run.wet, cascade.steps.flatMap((step) => step.cleared)),
     };
     rememberRun(next);
     return next;
@@ -1007,7 +1103,13 @@ export function mountMatchThree() {
 
   function showHint() {
     if (!shift || !activeRun || activeRun.pending || shiftEnded(activeRun)) return;
-    hint = findPossibleMoves(shift.board, shift.amphora)[0] ?? [];
+    const { board, amphora, wet } = shift;
+    const moves = findPossibleMoves(board, amphora);
+    const drying = wet?.remaining.length ? moves.find(([from, to]) => {
+      const matched = findMatches(swap(board, from, to), amphora);
+      return clearWetCells(wet, matched) !== wet;
+    }) : undefined;
+    hint = drying ?? moves[0] ?? [];
     selected = undefined;
     shift.lightningArmed = false;
     updateGameFrame();
@@ -1079,6 +1181,10 @@ export function mountMatchThree() {
     } else if (action === "start") {
       if (!preview) startShift();
       return;
+    } else if (action === "drain") {
+      rememberResult();
+      if (!preview) void perform(() => loadState("drain"));
+      return;
     } else if (action === "again") {
       rememberResult();
       if (preview) {
@@ -1135,7 +1241,8 @@ export function mountMatchThree() {
   root.addEventListener("pointercancel", () => { swipeStart = undefined; });
   root.addEventListener("keydown", (event) => {
     if (event.key !== "Tab" || result?.quiz.status !== "answered") return;
-    const [first, last] = root.querySelectorAll<HTMLButtonElement>(".m3-answer button");
+    const buttons = root.querySelectorAll<HTMLButtonElement>(".m3-answer button");
+    const first = buttons[0], last = buttons[buttons.length - 1];
     if (!first || !last) return;
     if (event.shiftKey ? document.activeElement !== last : document.activeElement === last) {
       event.preventDefault();

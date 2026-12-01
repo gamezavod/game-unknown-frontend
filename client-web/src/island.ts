@@ -1,6 +1,7 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { axialToWorld, hexDirections } from "./hex";
+import { createFloodOverlay } from "./flood-overlay";
 import { canSelectCell } from "./selection";
 import { forestLayout, mountainLayout } from "./scenery";
 import { isWaterTerrain, mapBounds, type Cell, type Building } from "./map-data";
@@ -108,6 +109,7 @@ export async function createIsland(cells: Cell[]) {
   });
   const riverMaterial = new T.MeshStandardMaterial({ color: 0x3e9dac, roughness: 0.72 });
   const fogMaterial = new T.MeshStandardMaterial({ color: 0xc0d7d4, transparent: true, opacity: 0.58, roughness: 1 });
+  const flooding = createFloodOverlay(cells, HEX_RADIUS, root);
   const hexGeometry = new T.CylinderGeometry(HEX_RADIUS, HEX_RADIUS, 1, 6);
   const rockGeometry = new T.CylinderGeometry(
     HEX_RADIUS * 0.995,
@@ -142,10 +144,12 @@ export async function createIsland(cells: Cell[]) {
       const base = models.get("tiles/base/hex_grass")!.clone(true);
       base.scale.set(scale * 0.997, 0.26, scale * 0.997);
       tile.add(base);
+      const decoration = cell.flooded ? new T.Group() : tile;
+      if (cell.flooded) tile.add(decoration);
       if (cell.sapling) {
         const tree = models.get("decoration/nature/tree_single_A")!.clone(true);
         tree.scale.setScalar(scale * 0.33);
-        tile.add(tree);
+        decoration.add(tree);
       } else if (cell.type === "forest" && !cell.building) {
         for (const tree of forestLayout(cell)) {
           const model = models
@@ -154,7 +158,7 @@ export async function createIsland(cells: Cell[]) {
           model.position.set(tree.x, 0, tree.z);
           model.scale.setScalar(scale * tree.scale);
           model.rotation.y = tree.rotation;
-          tile.add(model);
+          decoration.add(model);
         }
       } else {
         const path = decorationPath(cell);
@@ -178,9 +182,10 @@ export async function createIsland(cells: Cell[]) {
               0,
               (z - settlementCenter.y) * 0.06,
             );
-          tile.add(prop);
+          decoration.add(prop);
         }
       }
+      if (cell.flooded) flooding?.addSurface(cell, tile, decoration);
     }
     if (opened && !water && cell.type !== "fog") {
       // Тёмный скальный фундамент и два слоя грунта под тонкой травяной шапкой.
@@ -281,7 +286,7 @@ export async function createIsland(cells: Cell[]) {
         o.castShadow = false;
       }
     });
-    if (opened)
+    if (opened && !cell.flooded)
       for (let i = 0; i < 6; i++)
         for (const j of [i, i + 1]) {
           const angle = (j * Math.PI) / 3;
@@ -363,6 +368,9 @@ export async function createIsland(cells: Cell[]) {
     visualBounds,
     framingPoints,
     bounds: mapBounds(cells.filter((cell) => cell.state === "visible"), HEX_RADIUS),
+    updateFloodColors(night: number) {
+      flooding?.setTheme(night);
+    },
     select(index: number) {
       if (!canSelectCell(cells, index)) return false;
       selection.position.copy(tileRoots[index].position);
