@@ -1,39 +1,50 @@
-import { penpotHomeIcons } from "./penpot-home-icons";
+import { mountSettlement } from "./settlement";
+import { mountTechnology } from "./technology";
+import { mountStatistics } from "./statistics";
+import type { ShiftId } from "./match3";
 import { syncBrowserTheme } from "./theme";
-import { renderArt } from "./ui-art";
 
-const sections = {
-  settlement: "Здесь появятся жители и постройки острова.",
-  technology: "Здесь можно будет изучать технологии острова.",
-  stats: "Здесь появятся показатели острова за игровые дни.",
-} as const;
-
-export function mountHomeNavigation() {
+export function mountHomeNavigation(openShift: (id: ShiftId) => void) {
   const game = document.getElementById("home-game")!;
-  const preview = document.getElementById("home-section")!;
-  const title = document.getElementById("home-section-title")!;
-  const icon = preview.querySelector<HTMLElement>(".home-section-icon")!;
-  const description = preview.querySelector<HTMLElement>(".home-section-description")!;
+  const settlementRoot = document.getElementById("settlement")!;
+  const technologyRoot = document.getElementById("technology")!;
+  const statisticsRoot = document.getElementById("statistics")!;
   const buttons = document.querySelectorAll<HTMLButtonElement>(".home-nav [data-home-tab]");
+  const openSection = (section: string) => document.querySelector<HTMLButtonElement>(`[data-home-tab="${section}"]`)!.click();
+  const onIsland = () => openSection("game");
+  const settlement = mountSettlement(settlementRoot, { onIsland, openShift });
+  const technology = mountTechnology(technologyRoot);
+  const statistics = mountStatistics(statisticsRoot, openSection);
 
   for (const button of buttons) {
-    const name = button.dataset.homeTab as "game" | keyof typeof sections;
+    const name = button.dataset.homeTab;
     button.addEventListener("click", () => {
-      if (button.hasAttribute("aria-current")) return;
+      if (button.hasAttribute("aria-current")) {
+        if (name === "settlement") settlement.open();
+        if (name === "technology") technology.open();
+        if (name === "stats") statistics.open();
+        return;
+      }
       const onIsland = name === "game";
+      const inSettlement = name === "settlement";
+      const inTechnology = name === "technology";
+      const inStatistics = name === "stats";
       for (const tab of buttons) tab.removeAttribute("aria-current");
       button.setAttribute("aria-current", "page");
       game.hidden = !onIsland;
-      preview.hidden = onIsland;
+      settlementRoot.hidden = !inSettlement;
+      technologyRoot.hidden = !inTechnology;
+      statisticsRoot.hidden = !inStatistics;
       document.body.classList.toggle("home-section-open", !onIsland);
+      document.body.classList.toggle("settlement-open", inSettlement);
+      document.body.classList.toggle("technology-open", inTechnology);
+      document.body.classList.toggle("statistics-open", inStatistics);
       syncBrowserTheme();
 
-      if (!onIsland) {
-        title.textContent = button.textContent.trim();
-        description.textContent = sections[name];
-        icon.innerHTML = renderArt(penpotHomeIcons[name]);
-        title.focus({ preventScroll: true });
-      }
+      if (inTechnology) technology.open();
+      else technology.close();
+      if (inSettlement) settlement.open();
+      if (inStatistics) statistics.open();
     });
   }
 }

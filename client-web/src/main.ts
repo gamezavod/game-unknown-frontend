@@ -24,6 +24,9 @@ import "@fontsource-variable/onest";
 import "@fontsource/pt-serif/700.css";
 import "./style.css";
 import "./penpot-layout.css";
+import "./settlement.css";
+import "./technology.css";
+import "./statistics.css";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const $ = (id: string) => document.getElementById(id)!;
@@ -69,8 +72,7 @@ function updateFloodHud(count: number) {
 async function start() {
   mountSystemTheme();
   mountHomeHud();
-  mountHomeNavigation();
-  mountMatchThree();
+  mountHomeNavigation(mountMatchThree());
   const preview = import.meta.env.DEV && new URLSearchParams(location.search).has("match3-preview");
   let snapshot: IslandSnapshot | undefined;
   if (!preview) {
