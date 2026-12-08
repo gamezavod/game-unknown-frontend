@@ -129,7 +129,7 @@
 .settle-population-count > span { margin-left: auto; color: var(--muted); font-size: 11px; line-height: 13.5px; white-space: pre-line; }
 .settle-population-stage, .settle-next-count { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .settle-population-stage b, .settle-next-count b { flex: none; color: var(--accent); }
-.settle-progress, .settle-population-track {
+.settle-progress {
   display: block;
   width: 100%;
   height: 6px;
@@ -142,7 +142,6 @@
 .settle-progress::-webkit-progress-bar { background: var(--subtle); }
 .settle-progress::-webkit-progress-value { border-radius: inherit; background: var(--accent); }
 .settle-progress::-moz-progress-bar { border-radius: inherit; background: var(--accent); }
-.settle-population-track::before { display: block; width: 72%; height: 100%; border-radius: inherit; background: var(--accent); content: ""; }
 .settle-population small.settle-population-hint { font-size: 11px; line-height: 14px; }
 .settle-section { justify-content: space-between; min-height: 23px; }
 .settle-summary { color: var(--muted); font-size: 12px; line-height: 15px; }
@@ -221,7 +220,7 @@
   gap: 8px;
   text-align: left;
 }
-.settle-condition small { flex: none; color: var(--accent); }
+.settle-condition small { max-width: 58%; color: var(--accent); text-align: right; }
 .settle-notice { min-height: 59px; border-radius: 18px; background: var(--subtle); }
 .settle-notice .settle-icon, .settle-result .settle-icon { color: var(--accent); }
 .settle-result { min-height: var(--size); padding: 20px; text-align: center; }
@@ -304,7 +303,7 @@
   border-radius: 32px 32px 0 0;
 }
 .settle-sheet-handle { width: 36px; height: 5px; margin: 0 auto 12px; border-radius: 3px; background: var(--muted); opacity: .5; }
-.settle-sheet p { margin-top: 12px; margin-bottom: 20px; }
+.settle-sheet p { min-height: 51px; margin-top: 12px; margin-bottom: 20px; }
 .settle-sheet .settle-action + .settle-action { margin-top: 12px; }
 .settle-worker-dialog { width: min(370px, calc(100% - 32px)); border-radius: 28px; }
 .settle-worker-dialog img { display: block; margin-bottom: 12px; }
@@ -315,3 +314,26 @@
   .settle-info { padding-bottom: 12px; }
   .settle-sheet-break { display: none; }
 }
+
+/* В режиме размещения остров остаётся доступным между верхней и нижней панелями. */
+body.settlement-live-placement #scene { display: block; }
+body.settlement-live-placement #home-ui,
+body.settlement-live-placement #settlement,
+body.settlement-live-placement .settlement-screen { pointer-events: none; }
+body.settlement-live-placement .settle-live > :not(.settle-spacer),
+body.settlement-live-placement .home-nav { pointer-events: auto; }
+.settlement-live-placement .settle-spacer { min-height: 170px; }
+.settle-live .settle-info { padding-bottom: 12px; }
+#placement-marker {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 44px;
+  height: 44px;
+  pointer-events: none;
+  background: url("/ui/penpot-settlement/placement-ready-day.svg") center / contain no-repeat;
+}
+#placement-marker[data-status="blocked"] { background-image: url("/ui/penpot-settlement/placement-blocked-day.svg"); }
+.night #placement-marker { background-image: url("/ui/penpot-settlement/placement-ready-night.svg"); }
+.night #placement-marker[data-status="blocked"] { background-image: url("/ui/penpot-settlement/placement-blocked-night.svg"); }
+.settle-live-error { background: var(--card); padding: 8px; border-radius: 12px; }
+.settle-live [disabled], .technology [disabled] { opacity: .6; cursor: default; }

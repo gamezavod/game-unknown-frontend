@@ -1,5 +1,5 @@
 export type TechnologyId = "wind" | "solar" | "battery" | "hydro" | "forest" | "recycling";
-export type ResearchId = Exclude<TechnologyId, "hydro" | "forest">;
+export type ResearchId = Exclude<TechnologyId, "forest">;
 
 interface Topic {
   title: string;
@@ -18,6 +18,20 @@ interface Research extends Topic {
 }
 
 export const research: Record<ResearchId, Research> = {
+  hydro: {
+    title: "ГЭС",
+    benefit: "Откроет гидроэлектростанцию на реке.",
+    unlocked: "Теперь можно построить гидроэлектростанцию на открытом участке реки.",
+    minutes: 40, stone: "35", iron: "15",
+    diagram: [["hydro", "Течение"], ["blades", "Турбина"], ["biotech", "Энергия"]],
+    facts: [["Энергия реки", "Вода вращает турбину, а генератор превращает движение в электричество."]],
+    source: ["", ""],
+    quiz: {
+      question: "Что вращает турбину ГЭС?",
+      answers: ["Течение воды", "Ветер", "Уголь"],
+      explanation: "Поток воды приводит турбину в движение.",
+    },
+  },
   wind: {
     title: "Ветряк",
     benefit: "Откроет ветряк — источник энергии для зданий острова.",

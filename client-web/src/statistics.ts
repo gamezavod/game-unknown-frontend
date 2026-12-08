@@ -1,3 +1,4 @@
+import { demoSections, escapeText, islandApi, islandError, type Metrics, type Observation, type StatisticsState } from "./island-api";
 import { eventDays, firstDayEvent, metricIds, metrics, metricValue, overviewCopy, rankedIslands, type HistoryMode, type MetricId } from "./statistics-data";
 import { renderStatisticsPlot } from "./statistics-chart";
 import { syncBrowserTheme } from "./theme";
@@ -32,12 +33,19 @@ function titleDetail(copy: string, help = false) {
     </header>`;
 }
 
-function period(mode: HistoryMode) {
+function period(mode: HistoryMode, dayRange?: string) {
   const [label, range] = overviewCopy[mode];
-  return `<div class="statistics-period"><strong>${label}</strong><small>${range}</small></div>`;
+  return `<div class="statistics-period"><strong>${label}</strong><small>${dayRange ?? range}</small></div>`;
 }
 
-function overviewCard(id: MetricId, mode: HistoryMode) {
+interface MetricCardData {
+  value: string;
+  change: string;
+  summary: string;
+  plot: string;
+}
+
+function overviewCard(id: MetricId, mode: HistoryMode, live?: MetricCardData) {
   const metric = metrics[id];
   if (mode === "empty") return `<section class="statistics-empty-card">
     <h2>${metric.title}</h2><strong>—</strong><p>Первые измерения появятся после игрового дня.</p>
@@ -45,38 +53,42 @@ function overviewCard(id: MetricId, mode: HistoryMode) {
   const first = mode === "first-day";
   return `<button type="button" class="statistics-metric statistics-metric--${id}" data-stat-metric="${id}">
     <span class="statistics-card-title"><strong>${metric.title}</strong><small aria-hidden="true">Подробнее</small></span>
-    <span class="statistics-card-value"><strong>${metricValue(id, first ? 1 : 7)}</strong>
-      <small${first ? "" : ' class="statistics-delta"'}>${first ? "Первое измерение" : metric.delta}</small></span>
-    <span class="statistics-mini">${themedArt(`mini-${first ? "first" : "week"}-${id}`, "statistics-mini-art")}</span>
-    <span class="statistics-card-copy">${first ? "Сегодня начало истории острова." : metric.summary}</span>
+    <span class="statistics-card-value"><strong>${live?.value ?? metricValue(id, first ? 1 : 7)}</strong>
+      <small${first ? "" : ' class="statistics-delta"'}>${live?.change ?? (first ? "Первое измерение" : metric.delta)}</small></span>
+    <span class="statistics-mini">${live?.plot ?? themedArt(`mini-${first ? "first" : "week"}-${id}`, "statistics-mini-art")}</span>
+    <span class="statistics-card-copy">${live?.summary ?? (first ? "Сегодня начало истории острова." : metric.summary)}</span>
   </button>`;
+}
+
+function overviewHeading(rating = false) {
+  return `<header class="statistics-heading"><div>${title("Статистика")}
+    ${actionButton("", "help", "statistics-info", "Справка по статистике")}</div>
+    ${rating ? actionButton("Рейтинг", "rating", "statistics-rating") : ""}</header>`;
+}
+
+function emptyOverview() {
+  return `<div class="statistics-empty">
+    <p>Поиграй на острове: история начнётся<br>после первого игрового дня.</p>
+    <button type="button" class="statistics-primary" data-stat-section="game">Вернуться на остров</button>
+  </div>`;
 }
 
 function overview(mode: HistoryMode) {
   const notice = mode === "first-day"
     ? actionButton("Первый день — история острова начинается.", "help", "statistics-notice")
     : mode === "week" ? '<button type="button" class="statistics-notice statistics-notice--alert" data-stat-metric="pollution">Загрязнение растёт · Посмотреть причину</button>' : "";
-  const empty = mode === "empty"
-    ? `<div class="statistics-empty">
-        <p>Поиграй на острове: история начнётся<br>после первого игрового дня.</p>
-        <button type="button" class="statistics-primary" data-stat-section="game">Вернуться на остров</button>
-      </div>`
-    : "";
-  return `<header class="statistics-heading"><div>${title("Статистика")}
-      ${actionButton("", "help", "statistics-info", "Справка по статистике")}</div>
-      ${actionButton("Рейтинг", "rating", "statistics-rating")}</header>
-    ${period(mode)}${notice}
-    <div class="statistics-metrics">${metricIds.map(id => overviewCard(id, mode)).join("")}</div>${empty}`;
+  return `${overviewHeading(true)}${period(mode)}${notice}
+    <div class="statistics-metrics">${metricIds.map(id => overviewCard(id, mode)).join("")}</div>${mode === "empty" ? emptyOverview() : ""}`;
 }
 
-function graph(id: MetricId) {
-  const { axis, legend } = metrics[id];
+function graph(id: MetricId, axis = metrics[id].axis, plot = "") {
+  const { legend } = metrics[id];
   const lineLegend = `<span>${themedArt("legend-production", "statistics-legend-art")}Выработка</span>
     <span>${themedArt("legend-use", "statistics-legend-art")}Потребление</span>`;
-  return `<figure class="statistics-graph" aria-label="График. ${metrics[id].title}">
+  return `<figure class="statistics-graph statistics-graph--${id}" aria-label="График. ${metrics[id].title}">
     <figcaption class="statistics-legend">${legend ?? lineLegend}</figcaption>
     <div class="statistics-plot-area"><ol aria-hidden="true">${axis.map(value => `<li>${value}</li>`).join("")}</ol>
-      <div class="statistics-plot" aria-hidden="true"></div>
+      <div class="statistics-plot" aria-hidden="true">${plot}</div>
     </div></figure>`;
 }
 
@@ -159,6 +171,7 @@ function helpDialog(root: HTMLElement, id?: MetricId) {
 }
 
 export function mountStatistics(root: HTMLElement, openSection: (section: Section) => void) {
+  if (!demoSections()) return mountLiveStatistics(root, openSection);
   const preview = import.meta.env.DEV ? new URLSearchParams(location.search).get("stats-preview") : null;
   let mode: HistoryMode = preview === "first-day" || preview === "empty" ? preview : "week";
   let screen: Screen = "overview";
@@ -235,4 +248,154 @@ export function mountStatistics(root: HTMLElement, openSection: (section: Sectio
 
   showNotification(preview === "alert");
   return { open() { showNotification(false); display("overview"); } };
+}
+
+function valueOf(metric: MetricId, values: Metrics) {
+  return metric === "energy" ? values.energyProduced : values[metric];
+}
+
+function liveValue(metric: MetricId, values: Metrics) {
+  if (metric === "population") return `${values.population} жит.`;
+  if (metric === "energy") return values.energyProduced + " / " + values.energyUsed + " ед.";
+  return values[metric] + " / 100";
+}
+
+function scaleMaximum(metric: MetricId, days: Observation[]) {
+  if (metric === "pollution" || metric === "happiness") return 100;
+  const maximum = Math.max(2, ...days.map(item =>
+    Math.max(valueOf(metric, item.metrics), metric === "energy" ? item.metrics.energyUsed : 0)));
+  return Math.ceil(maximum / 2) * 2;
+}
+
+function livePlot(metric: MetricId, days: Observation[], day: number, compact: boolean) {
+  const energy = metric === "energy";
+  const max = scaleMaximum(metric, days);
+  const height = compact ? 22 : 148;
+  const interval = Math.max(1, (days.at(-1)?.day ?? 1) - (days[0]?.day ?? 1));
+  const x = (item: Observation) => days.length <= 1 ? 80 : 8 + (item.day - days[0].day) / interval * 144;
+  const y = (value: number) => height - 4 - value / max * (height - 8);
+  const line = (value: (m: Metrics) => number, dashed = false) =>
+    '<polyline fill="none" stroke="' + (dashed ? "var(--statistics-warning)" : "currentColor") + '"' +
+    (dashed ? ' stroke-dasharray="3 3"' : "") + ' stroke-width="2" vector-effect="non-scaling-stroke" points="' +
+    days.map(item => x(item) + "," + y(value(item.metrics))).join(" ") + '"/>';
+  const values = days.map(item => '<circle cx="' + x(item) + '" cy="' + y(valueOf(metric, item.metrics)) +
+    '" r="' + (day === item.day && !compact ? 3 : 1.6) + '" fill="currentColor" vector-effect="non-scaling-stroke"/>').join("");
+  const grid = compact ? "" : [0, max / 2, max].map(value =>
+    `<path d="M0 ${y(value)}H160" stroke="var(--subtle)" vector-effect="non-scaling-stroke"/>`).join("");
+  return '<svg viewBox="0 0 160 ' + height + '" width="100%" height="' + height +
+    '" preserveAspectRatio="none" aria-hidden="true">' + grid + line(m => valueOf(metric, m)) +
+    (energy ? line(m => m.energyUsed, true) : "") + values + "</svg>";
+}
+
+function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) => void) {
+  let state: StatisticsState | undefined;
+  let selected: MetricId | undefined;
+  let day = 1;
+  let busy = false;
+  let error = "";
+  const notification = document.querySelector<HTMLElement>(".statistics-notification")!;
+  function showBadge(unread: boolean) {
+    notification.hidden = !unread;
+    document.body.classList.toggle("statistics-alert-unread", unread);
+  }
+  function contents() {
+    if (!state) return '<header class="statistics-heading">' + title("Статистика") + "</header>" +
+      (busy ? '<p role="status">Загружаем историю…</p>' : actionButton("Повторить", "back", "statistics-primary"));
+    const days = state.days;
+    const latest = days.at(-1);
+    const mode: HistoryMode = days.length === 0 ? "empty" : latest?.day === 1 ? "first-day" : "week";
+    const time = period(mode, mode === "week" && latest ? `Дни ${days[0].day}–${latest.day}` : undefined);
+    const record = selected && days.find(item => item.day === day);
+    if (selected && record) {
+      const metric = metrics[selected];
+      const max = scaleMaximum(selected, days);
+      const insight = mode === "first-day" ? "Это первое измерение. Сравнение появится после следующего игрового дня."
+        : selected === "energy" ? "Сравни выработку и потребление. Если потребление выше, острову не хватает энергии."
+        : "Выбери соседний день на графике, чтобы сравнить значения.";
+      return titleDetail(metric.title, true) + time +
+        '<div class="statistics-selected"><strong>' + liveValue(selected, record.metrics) + "</strong><span>День " + record.day + "</span></div>" +
+        graph(selected, [max, max / 2, 0], livePlot(selected, days, record.day, false)) +
+        '<div class="statistics-days" role="group" aria-label="Игровой день">' +
+        Array.from({ length: 7 }, (_, index) => {
+          const number = (latest!.day < 7 ? 1 : latest!.day - 6) + index;
+          const observation = days.find(item => item.day === number);
+          return `<button type="button" data-stat-day="${number}" aria-pressed="${number === record.day}"
+            aria-label="День ${number}${observation?.event ? ", важное событие" : ""}"
+            ${observation ? "" : " disabled"}${observation?.event ? " data-has-event" : ""}>${number}</button>`;
+        }).join("") + "</div>" +
+        '<section class="statistics-event"><h2>День ' + record.day + '</h2><p>' +
+        escapeText(record.event?.text ?? "Измерение сохранено.") + "</p></section>" +
+        '<section class="statistics-insight"><h2>Что это значит</h2><p>' + insight +
+        '</p><button type="button" data-stat-section="' + metric.destination + '">' + metric.action + "</button></section>";
+    }
+    const alerts: Record<string, MetricId> = {
+      pollution_increased: "pollution", happiness_decreased: "happiness", energy_shortage: "energy",
+    };
+    const alert = [...days].reverse().find(item => item.event && Object.hasOwn(alerts, item.event.code))?.event;
+    const first = mode === "first-day";
+    const notice = first
+      ? actionButton("Первый день — история острова начинается.", "help", "statistics-notice")
+      : alert ? `<button type="button" class="statistics-notice statistics-notice--alert" data-stat-metric="${alerts[alert.code]}">${escapeText(alert.text)}</button>` : "";
+    return overviewHeading() + time + notice +
+      '<div class="statistics-metrics">' + metricIds.map(id => {
+        if (!latest) return overviewCard(id, "empty");
+        const difference = valueOf(id, latest.metrics) - valueOf(id, days[0].metrics);
+        const changed = difference === 0 ? "Без изменений" : `${difference > 0 ? "+" : "−"}${Math.abs(difference)} за период`;
+        return overviewCard(id, mode, {
+          value: liveValue(id, latest.metrics),
+          change: first ? "Первое измерение" : id === "energy"
+            ? `Запас мощности: ${latest.metrics.energyProduced - latest.metrics.energyUsed}` : changed,
+          summary: first ? "Сегодня начало истории острова." : escapeText(
+            alert && alerts[alert.code] === id ? alert.text : metrics[id].legend ?? "Выработка и потребление энергии"),
+          plot: livePlot(id, days, latest.day, true),
+        });
+      }).join("") + "</div>" + (latest ? "" : emptyOverview());
+  }
+
+  function display() {
+    root.dataset.view = selected ? "metric" : "overview";
+    root.innerHTML = '<div class="statistics-screen">' + contents() +
+      (error ? '<p role="alert">' + escapeText(error) + "</p>" : "") + "</div>";
+    root.setAttribute("aria-busy", String(busy));
+    if (state) showBadge(state.unreadDay !== null);
+  }
+
+  async function load() {
+    if (busy) return;
+    busy = true;
+    error = "";
+    display();
+    try {
+      state = await islandApi.statistics();
+      day = state.days.at(-1)?.day ?? 1;
+      if (state.unreadDay !== null && !root.hidden) {
+        state = await islandApi.acknowledge(state.unreadDay);
+      }
+      window.dispatchEvent(new CustomEvent("island:economy", { detail: { metrics: state.current } }));
+    } catch (failure) {
+      error = islandError(failure);
+    } finally {
+      busy = false;
+      display();
+    }
+  }
+
+  root.addEventListener("click", event => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("button");
+    if (!button || button.disabled) return;
+    const { statSection, statMetric, statDay, statAction } = button.dataset;
+    if (statSection) return openSection(statSection as Section);
+    if (statMetric) {
+      selected = statMetric as MetricId;
+      day = state?.days.at(-1)?.day ?? 1;
+    } else if (statDay) day = Number(statDay);
+    else if (statAction === "help") return helpDialog(root, selected);
+    else if (statAction === "back") {
+      if (!state) return void load();
+      selected = undefined;
+    } else return;
+    display();
+    root.querySelector<HTMLElement>(statDay ? '[data-stat-day="' + day + '"]' : "#statistics-title")?.focus({ preventScroll: true });
+  });
+  return { open() { selected = undefined; root.scrollTop = 0; void load(); } };
 }

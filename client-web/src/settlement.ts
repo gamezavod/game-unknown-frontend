@@ -1,6 +1,18 @@
 import type { ShiftId } from "./match3";
 import type { ResourceId, Warehouse } from "./match3-api";
+import { escapeText } from "./island-api";
 import { settlementScreens, type SettlementAction, type SettlementBlock, type SettlementScreen } from "./settlement-screens";
+
+export interface SettlementLayoutBlock extends Omit<SettlementBlock, "go"> {
+  go?: string;
+  disabled?: boolean;
+  checked?: boolean;
+  activeStep?: string;
+  workerLimits?: { remove: boolean; add: boolean };
+  tabActions?: readonly [string, string];
+  alert?: boolean;
+  statusIcon?: "check-circle" | "close" | "lock";
+}
 
 const artRoot = "/ui/penpot-settlement";
 const placementScreens = new Set<SettlementScreen>(["Placement", "InvalidPlacement", "PlaceWarehouse", "Move"]);
@@ -26,11 +38,11 @@ function progress(value: string, label: string) {
   return `<progress class="settle-progress" value="${amount}" max="${max}" aria-label="${label}"></progress>`;
 }
 
-function action(go: SettlementAction | undefined) {
-  return go ? ` data-go="${go}"` : "";
+function action(go: string | undefined) {
+  return go ? ` data-go="${escapeText(go)}"` : "";
 }
 
-function button(label: string, go: SettlementAction, tone = "secondary") {
+function button(label: string, go: string, tone = "secondary") {
   return `<button type="button" class="settle-action settle-action--${tone}"${action(go)}>${label}</button>`;
 }
 
@@ -43,19 +55,19 @@ function row(title: string, subtitle: string, status?: string, tone?: string) {
     ? `<span class="settle-status${tone === "warning" ? " settle-warning" : ""}">${status}</span>` : ""}</span>`;
 }
 
-function blockContent(block: SettlementBlock, screen: SettlementScreen) {
-  const text = block.text ?? [];
+function blockContent(block: SettlementLayoutBlock, screen: SettlementScreen) {
+  const text = block.text?.map(escapeText) ?? [];
   const [title, subtitle, description, stage, value, hint] = text;
   const go = action(block.go);
   const warning = block.tone === "warning" ? " settle-warning" : "";
   switch (block.type) {
     case "heading":
-      return `<h1 tabindex="-1">${title}</h1><span class="settle-stage">${subtitle}</span>`;
+      return `<h1 tabindex="-1">${title}</h1>${subtitle ? `<span class="settle-stage">${subtitle}</span>` : ""}`;
     case "detail":
       return `${iconButton("arrow-back", "Назад", go)}<h1 tabindex="-1">${title}</h1>`;
     case "tabs":
-      return (["Residents", "Buildings"] as const).map((name, index) =>
-        `<button type="button"${action(name)} aria-pressed="${screen === name}">${text[index]}</button>`).join("");
+      return (block.tabActions ?? ["Residents", "Buildings"]).map((name, index) =>
+        `<button type="button"${action(name)} aria-pressed="${screen === (index === 0 ? "Residents" : "Buildings")}">${text[index]}</button>`).join("");
     case "section":
       return `<h2>${title}</h2><span class="settle-count">${subtitle}</span>`;
     case "summary":
@@ -63,7 +75,7 @@ function blockContent(block: SettlementBlock, screen: SettlementScreen) {
     case "population":
       return `<span class="settle-population-count"><strong>${title}</strong><small>${subtitle}</small><span>${description}</span></span>
         <span class="settle-population-stage"><strong>${stage}</strong><b>${value}</b></span>
-        <span class="settle-population-track" aria-hidden="true"></span><small class="settle-population-hint">${hint}</small>`;
+        ${progress(value, "Население")}<small class="settle-population-hint">${hint}</small>`;
     case "request":
     case "resident":
       return `${portrait(block.icon!, block.type === "request" ? 44 : 40)}${row(title, subtitle, description, block.tone)}${icon("chevron-right")}`;
@@ -77,26 +89,27 @@ function blockContent(block: SettlementBlock, screen: SettlementScreen) {
     }
     case "roadmap":
       return text.filter((_, i) => i % 3 === 0).map((number, i) =>
-        `<li class="settle-roadmap-step"${number === "02" ? ' aria-current="step"' : ""}><span>${number}</span>
+        `<li class="settle-roadmap-step"${number === (block.activeStep ?? "02") ? ' aria-current="step"' : ""}><span>${number}</span>
           ${row(text[i * 3 + 1], text[i * 3 + 2])}</li>`).join("");
     case "next":
       return `<h2>${title}</h2><div class="settle-next-count"><small>${subtitle}</small><b>${description}</b></div>
-        ${progress(description, subtitle)}<p>${stage}</p>${button(value, block.go!, "primary")}`;
+        ${progress(description, subtitle)}<p>${stage}</p>${block.go ? button(value, block.go, "primary") : ""}`;
     case "info":
-      return `<h2>${title}</h2><p>${subtitle}</p>`;
+      return `<h2>${title}</h2><p${block.alert ? ' role="alert"' : ""}>${subtitle}</p>`;
     case "condition":
       return `<span>${title}</span><small class="${warning.trim()}">${subtitle}</small>`;
     case "notice":
-      return `${icon("check-circle")}${row(title, subtitle)}`;
+      return `${icon(block.statusIcon ?? "check-circle")}${row(title, subtitle)}`;
     case "result":
       return `${icon("check-circle")}<h2>${title}</h2><p>${subtitle}</p>`;
     case "refusal":
       return `<small>${title}</small><h2>${subtitle}</h2><p>${description}</p>`;
     case "workers": {
       const count = Number(title.split("/")[0]);
-      return `<div>${iconButton("remove", "Убрать работника", ` data-workers="-1"${count === 0 ? " disabled" : ""}`)}
+      const limits = block.workerLimits ?? { remove: count > 0, add: count < 3 };
+      return `<div>${iconButton("remove", "Убрать работника", ` data-workers="-1"${limits.remove ? "" : " disabled"}`)}
         <strong aria-live="polite">${title}</strong>
-        ${iconButton("add", "Назначить работника", ` data-workers="1"${count === 3 ? " disabled" : ""}`)}</div><small>${subtitle}</small>`;
+        ${iconButton("add", "Назначить работника", ` data-workers="1"${limits.add ? "" : " disabled"}`)}</div><small>${subtitle}</small>`;
     }
     case "resource":
       return `<div><strong>${title}</strong><small>${subtitle}</small></div>${progress(subtitle, title)}`;
@@ -115,15 +128,15 @@ function blockContent(block: SettlementBlock, screen: SettlementScreen) {
   }
 }
 
-function renderBlock(block: SettlementBlock, screen: SettlementScreen) {
+export function renderSettlementBlock(block: SettlementLayoutBlock, screen: SettlementScreen) {
   const { type } = block;
   const clickable = type === "action" || type === "switch" || (block.go && ["population", "request", "resident", "building", "condition"].includes(type));
   const tag = clickable ? "button" : type === "roadmap" ? "ol" : "div";
   const className = type === "action"
     ? `settle-action settle-action--${block.tone}`
     : `settle-${type}`;
-  const attributes = clickable ? ` type="button"${action(block.go)}` : "";
-  const role = type === "switch" ? ` role="switch" aria-label="${block.text![0]}" aria-checked="${screen === "HouseOn"}"` : "";
+  const attributes = clickable ? ` type="button"${action(block.go)}${block.disabled ? " disabled" : ""}` : "";
+  const role = type === "switch" ? ` role="switch" aria-label="${escapeText(block.text![0])}" aria-checked="${block.checked ?? (screen === "HouseOn")}"` : "";
   const gap = block.gap ?? 0;
   const style = [
     gap ? `--gap:${gap}px` : "",
@@ -198,7 +211,7 @@ export function mountSettlement(root: HTMLElement, links: SettlementLinks) {
         if (block.type === "notice") return "";
         if (block.type === "result") view = { ...view, text: ["Склад построен!", "Вместимость каждого ресурса выросла на 200. Потрачено 50 дерева и 30 камня."] };
       }
-      return renderBlock(view, go);
+      return renderSettlementBlock(view, go);
     }).join("");
     const scroll = root.scrollTop;
     root.innerHTML = `<div class="settlement-screen">${content}</div>`;

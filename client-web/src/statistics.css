@@ -11,6 +11,10 @@
   background: var(--home-nav-surface);
 }
 .statistics-open .home-nav { margin-bottom: -4px; }
+.statistics-open .home-nav button, .statistics-alert-unread:not(.home-section-open) .home-nav button {
+  gap: 4px;
+  font: 500 11px/14px "Inter Tight Variable", Inter, sans-serif;
+}
 .statistics-open .home-frame:has(.statistics:is([data-view="island"], [data-view="visit"], [data-view="visit-west"])) .home-nav { display: none; }
 .statistics-open .home-frame:has(.statistics-guest) { padding-top: 0; }
 .home-nav [data-home-tab="stats"] { position: relative; }
@@ -127,6 +131,8 @@
 .statistics-card-value { min-height: 23px; flex-wrap: wrap; gap: 0 8px; }
 .statistics-card-value strong { color: var(--statistics-metric-ink); font-size: 19px; font-weight: 700; line-height: 23px; }
 .statistics-mini, .statistics-mini-art { width: 100%; height: 22px; }
+.statistics-mini { color: var(--statistics-metric-ink); }
+.statistics-mini > svg { display: block; width: 100%; height: 100%; }
 .statistics-mini-art { object-fit: fill; }
 .statistics-empty { display: grid; gap: 8px; margin-top: auto; }
 .statistics-empty p { color: var(--muted); text-align: center; }
@@ -170,6 +176,10 @@
 .statistics-plot-area { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-height: 148px; }
 .statistics .statistics-plot-area ol { color: var(--muted); font-size: 11px; line-height: 14px; }
 .statistics-plot > svg { display: block; width: 100%; height: 148px; }
+.statistics-graph--population { color: var(--accent); }
+.statistics-graph--energy { color: var(--statistics-energy); }
+.statistics-graph--pollution { color: var(--statistics-pollution); }
+.statistics-graph--happiness { color: var(--statistics-happiness); }
 .statistics .statistics-plot .statistics-art--night, .night .statistics .statistics-plot .statistics-art--day { display: none; }
 .night .statistics .statistics-plot .statistics-art--night { display: block; }
 .statistics-days {

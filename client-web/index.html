@@ -8,16 +8,17 @@
     />
     <meta name="theme-color" content="#b8d2ce" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" href="/island.svg" type="image/svg+xml" />
+    <link rel="icon" href="/ui/penpot-flood/island.png" type="image/png" />
     <title>Свой остров — Первый берег</title>
   </head>
   <body>
     <canvas
       id="scene"
       tabindex="0"
-      aria-label="Трёхмерная карта острова. Перетаскивайте для перемещения, используйте два пальца для масштаба."
+      aria-label="Трёхмерная карта острова. Перетаскивай карту или двигай её стрелками. При размещении постройки Enter выбирает клетку в центре карты."
     ></canvas>
     <div id="home-ui" aria-label="Главный экран острова">
+      <div id="placement-marker" aria-hidden="true" hidden></div>
       <div class="home-frame">
         <div class="home-game" id="home-game">
           <section class="home-hud" aria-label="Ресурсы острова">

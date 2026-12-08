@@ -1,10 +1,12 @@
 import { mountSettlement } from "./settlement";
+import { mountLiveSettlement, type SettlementMap } from "./settlement-live";
+import { demoSections } from "./island-api";
 import { mountTechnology } from "./technology";
 import { mountStatistics } from "./statistics";
 import type { ShiftId } from "./match3";
 import { syncBrowserTheme } from "./theme";
 
-export function mountHomeNavigation(openShift: (id: ShiftId) => void) {
+export function mountHomeNavigation(openShift: (id: ShiftId, buildingId?: string) => void, map: SettlementMap) {
   const game = document.getElementById("home-game")!;
   const settlementRoot = document.getElementById("settlement")!;
   const technologyRoot = document.getElementById("technology")!;
@@ -12,7 +14,9 @@ export function mountHomeNavigation(openShift: (id: ShiftId) => void) {
   const buttons = document.querySelectorAll<HTMLButtonElement>(".home-nav [data-home-tab]");
   const openSection = (section: string) => document.querySelector<HTMLButtonElement>(`[data-home-tab="${section}"]`)!.click();
   const onIsland = () => openSection("game");
-  const settlement = mountSettlement(settlementRoot, { onIsland, openShift });
+  const settlement = demoSections()
+    ? { ...mountSettlement(settlementRoot, { onIsland, openShift }), close: () => {} }
+    : mountLiveSettlement(settlementRoot, { onIsland, openShift, map });
   const technology = mountTechnology(technologyRoot);
   const statistics = mountStatistics(statisticsRoot, openSection);
 
@@ -44,6 +48,7 @@ export function mountHomeNavigation(openShift: (id: ShiftId) => void) {
       if (inTechnology) technology.open();
       else technology.close();
       if (inSettlement) settlement.open();
+      else settlement.close();
       if (inStatistics) statistics.open();
     });
   }

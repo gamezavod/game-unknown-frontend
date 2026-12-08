@@ -8,6 +8,7 @@
   margin-top: 20px;
   background: var(--home-nav-surface);
 }
+.technology-open .home-nav button { font-weight: 500; }
 body:not(.night).technology-open .home-frame:has(.technology[data-topic="wind"][data-page="research"][data-state="ready"]) .home-nav {
   height: 62px;
 }

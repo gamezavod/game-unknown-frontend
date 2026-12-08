@@ -4,7 +4,7 @@ import { axialToWorld, hexDirections } from "./hex";
 import { createFloodOverlay } from "./flood-overlay";
 import { canSelectCell } from "./selection";
 import { forestLayout, mountainLayout } from "./scenery";
-import { isWaterTerrain, mapBounds, type Cell, type Building } from "./map-data";
+import { isWaterTerrain, mapBounds, type Cell, type Building, type StructureType } from "./map-data";
 
 export const HEX_RADIUS = 1.25;
 const buildingModels: Record<Building, string> = {
@@ -13,6 +13,9 @@ const buildingModels: Record<Building, string> = {
   lumbermill: "buildings/red/building_lumbermill_red",
   warehouse: "buildings/red/building_market_red",
   farm: "buildings/neutral/building_grain",
+};
+const structureModels: Partial<Record<StructureType, string>> = {
+  waterworks: "buildings/red/building_well_red",
 };
 const rockModels = [
   "mountain_A_grass",
@@ -45,7 +48,7 @@ function loadModel(path: string) {
   return cached;
 }
 function decorationPath(c: Cell) {
-  if (c.building) return buildingModels[c.building];
+  if (c.building) return (c.structureType && structureModels[c.structureType]) ?? buildingModels[c.building];
   return c.type === "rock"
     ? `decoration/nature/${rockModels[c.variant ?? 0]}`
     : undefined;

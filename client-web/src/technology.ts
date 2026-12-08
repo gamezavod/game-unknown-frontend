@@ -1,6 +1,8 @@
 import { forest, research, technologyNames, type ResearchId, type TechnologyId } from "./technology-data";
 
-type TopicId = Exclude<TechnologyId, "hydro">;
+import { demoSections, escapeText, islandApi, islandError, type ResearchAnswer, type ResearchQuestion, type TechnologiesState } from "./island-api";
+
+type TopicId = TechnologyId;
 type Category = "energy" | "nature";
 type View = { page: "list" } | { page: "research" | "facts" | "quiz" | "correct" | "wrong"; id: TopicId };
 type Status = "locked" | "ready" | "running" | "fast" | "done";
@@ -60,8 +62,8 @@ function card(title: string, copy: string, kind = "") {
   return `<section class="tech-card ${kind}"><h2>${title}</h2><p>${copy}</p></section>`;
 }
 
-function button(label: string, action: string, primary = false) {
-  return `<button type="button" class="tech-action${primary ? " tech-action--primary" : ""}" data-action="${action}">${label}</button>`;
+function button(label: string, action: string, primary = false, disabled = false) {
+  return `<button type="button" class="tech-action${primary ? " tech-action--primary" : ""}" data-action="${action}"${disabled ? " disabled" : ""}>${label}</button>`;
 }
 
 function footer(...actions: string[]) {
@@ -71,7 +73,14 @@ function footer(...actions: string[]) {
 export function mountTechnology(root: HTMLElement) {
   let category: Category = "energy";
   let view: View = { page: "list" };
-  let log = readLog();
+  const preview = demoSections();
+  let log = preview ? readLog() : {};
+  let remote: TechnologiesState | undefined;
+  let question: ResearchQuestion | undefined;
+  let feedback: ResearchAnswer | undefined;
+  let offset = 0;
+  let busy = false;
+  let error = "";
   let now = Date.now();
   let timer: number | undefined;
 
@@ -80,6 +89,8 @@ export function mountTechnology(root: HTMLElement) {
   }
 
   function status(id: TechnologyId): Status {
+    const live = remote?.technologies.find(item => item.id === id);
+    if (live) return live.status;
     if (id === "forest") return "done";
     if (id === "hydro") return "locked";
     const entry = log[id];
@@ -91,7 +102,7 @@ export function mountTechnology(root: HTMLElement) {
   function elapsedPercent(id: ResearchId) {
     const entry = log[id];
     if (!entry) return 0;
-    const duration = research[id].minutes * minute;
+    const duration = remote?.technologies.find(item => item.id === id)?.durationMs ?? research[id].minutes * minute;
     const remaining = entry.bonusAt === undefined
       ? entry.end - now
       : Math.max(0, entry.end - entry.bonusAt) * 2 - Math.max(0, now - entry.bonusAt) * 2;
@@ -167,13 +178,14 @@ export function mountTechnology(root: HTMLElement) {
         footer(button("К технологиям", "list", true));
     }
     const topic = research[id];
+    const live = remote?.technologies.find(item => item.id === id);
     return renderHero(id, "Доступно для исследования") +
       `<section class="tech-card tech-cost"><div class="tech-cost-heading"><h2>Для исследования</h2><small>Нужно / есть</small></div>
-        <div>${icon("stone", 20)}<span>Камень</span><strong>${topic.stone}</strong></div>
-        <div>${icon("iron", 20)}<span>Железо</span><strong>${topic.iron}</strong></div>
+        <div>${icon("stone", 20)}<span>Камень</span><strong>${live ? (live.cost.stone ?? 0) + " / " + remote!.warehouse.stone.amount : topic.stone}</strong></div>
+        <div>${icon("iron", 20)}<span>Железо</span><strong>${live ? (live.cost.iron ?? 0) + " / " + remote!.warehouse.iron.amount : topic.iron}</strong></div>
         <div>${icon("schedule", 18)}<small>${topic.minutes} минут</small></div></section>
       <p class="tech-hint">Ресурсы спишутся при старте. Исследование продолжится, даже когда ты выйдешь из игры.</p>` +
-      footer(button("Начать исследование", "start", true));
+      footer(button("Начать исследование", "start", true, !!live?.reason));
   }
 
   function renderFacts(id: TopicId) {
@@ -183,22 +195,22 @@ export function mountTechnology(root: HTMLElement) {
       <div class="tech-diagram-steps">${topic.diagram.map(([art, label]) =>
         `<div>${icon(art, 24)}<p>${label}</p></div>`).join(icon("arrow-forward", 18))}</div></section>
       <div class="tech-facts">${topic.facts.map(([title, copy]) => card(title, copy)).join("")}</div>
-      <a class="tech-source" href="${url}" target="_blank" rel="noopener">${icon("book", 22)}
-        <span>Источник: ${publisher}<small>Открыть материал ↗</small></span></a>`;
+      ${url ? `<a class="tech-source" href="${url}" target="_blank" rel="noopener">${icon("book", 22)}
+        <span>Источник: ${publisher}<small>Открыть материал ↗</small></span></a>` : ""}`;
   }
 
   function renderQuiz(id: ResearchId) {
-    const quiz = research[id].quiz;
+    const quiz = question ?? research[id].quiz;
     return renderHero(id, "Необязательный вопрос", true) +
-      `<section class="tech-card tech-question"><p>ВОПРОС ПО ТЕМЕ</p><h2>${quiz.question}</h2></section>
-      <div class="tech-answers">${quiz.answers.map((answer, index) => button(answer, index === 0 ? "correct" : "wrong")).join("")}</div>` +
+      `<section class="tech-card tech-question"><p>ВОПРОС ПО ТЕМЕ</p><h2>${escapeText(quiz.question)}</h2></section>
+      <div class="tech-answers">${quiz.answers.map((answer, index) => button(escapeText(answer), preview ? index === 0 ? "correct" : "wrong" : "answer:" + (index + 1))).join("")}</div>` +
       footer(button("Продолжить без ответа", "research"));
   }
 
   function renderFeedback(id: ResearchId, correct: boolean) {
     return `<section class="tech-card tech-feedback${correct ? " tech-feedback--correct" : ""}">
       ${icon(correct ? "check" : "book", 40)}
-      <h2>${correct ? "Верно! Время сократится вдвое" : "Давай разберёмся"}</h2><p>${research[id].quiz.explanation}</p></section>` +
+      <h2>${correct ? "Верно! Время сократится вдвое" : "Давай разберёмся"}</h2><p>${escapeText(feedback?.explanation ?? research[id].quiz.explanation)}</p></section>` +
       (correct ? card(`Осталось ${timing(id)} вместо ${research[id].minutes}`,
         "Бонус применяется один раз. Дальше можно вернуться к развитию острова.") +
         footer(button("Продолжить с бонусом ×2", "research", true))
@@ -226,18 +238,61 @@ export function mountTechnology(root: HTMLElement) {
     root.dataset.page = page;
     root.dataset.topic = page === "list" ? "" : view.id;
     root.dataset.state = page === "list" ? "" : status(view.id);
-    root.innerHTML = `<div class="tech-screen">${page === "list" ? renderList() : renderDetail(view.id, page)}</div>`;
+    const contents = !preview && !remote
+      ? `<h1>Технологии</h1>${busy ? '<p role="status">Загружаем исследования…</p>' : button("Повторить", "refresh")}`
+      : page === "list" ? renderList() : renderDetail(view.id, page);
+    root.innerHTML = `<div class="tech-screen">${contents}${error ? `<p role="alert">${escapeText(error)}</p>${remote ? button("Обновить данные", "refresh") : ""}` : ""}</div>`;
+    root.setAttribute("aria-busy", String(busy));
     root.scrollTop = 0;
     if (focus) root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   }
 
+  function adopt(data: TechnologiesState) {
+    remote = data;
+    offset = data.serverNow - Date.now();
+    now = Date.now() + offset;
+    log = {};
+    for (const item of data.technologies) {
+      if (item.id !== "forest" && item.finishesAt !== null) {
+        log[item.id] = { end: item.finishesAt, bonusAt: item.acceleratedAt ?? undefined };
+      }
+    }
+    window.dispatchEvent(new CustomEvent("island:economy", { detail: data }));
+  }
+
+  async function request(run: () => Promise<void>) {
+    if (busy) return;
+    busy = true;
+    error = "";
+    display("");
+    try {
+      await run();
+    } catch (failure) {
+      error = islandError(failure);
+      if (failure && typeof failure === "object" && "status" in failure && failure.status === 409) {
+        try { adopt(await islandApi.technologies()); } catch { /* Показываем исходную ошибку. */ }
+        if (view.page !== "list") view = { page: "research", id: view.id };
+      }
+    } finally {
+      busy = false;
+      display("");
+    }
+  }
+
   function refreshTime() {
     const previous = now;
-    now = Date.now();
+    now = Date.now() + offset;
     if (Object.values(log).some(entry => entry.end > previous && entry.end <= now) &&
         (view.page === "list" || view.page === "research" || view.page === "quiz")) {
-      if (view.page === "quiz" && status(view.id) === "done") view = { page: "research", id: view.id };
-      display("");
+      if (!preview) {
+        void request(async () => {
+          adopt(await islandApi.technologies());
+          if (view.page === "quiz" && status(view.id) === "done") view = { page: "research", id: view.id };
+        });
+      } else {
+        if (view.page === "quiz" && status(view.id) === "done") view = { page: "research", id: view.id };
+        display("");
+      }
     }
     for (const element of root.querySelectorAll<HTMLElement>("[data-time], [data-percent], [data-meter]")) {
       const data = element.dataset;
@@ -250,9 +305,10 @@ export function mountTechnology(root: HTMLElement) {
 
   root.addEventListener("click", (event) => {
     const selected = (event.target as Element).closest("button");
-    if (!selected) return;
+    if (!selected || selected.disabled || busy) return;
     const data = selected.dataset;
-    now = Date.now();
+    if (data.action === "refresh") return void request(async () => adopt(await islandApi.technologies()));
+    now = Date.now() + offset;
     if (data.category) {
       category = data.category as Category;
       return display(`[data-category="${category}"]`);
@@ -274,6 +330,27 @@ export function mountTechnology(root: HTMLElement) {
     }
     if (id === "forest") return;
     const state = status(id);
+    if (!preview && remote && data.action) {
+      const expected = remote.serverSavedAt;
+      if (data.action === "start") {
+        return void request(async () => adopt(await islandApi.start(id, expected)));
+      }
+      if (data.action === "quiz") {
+        return void request(async () => {
+          question = await islandApi.question(id);
+          view = { page: "quiz", id };
+        });
+      }
+      if (data.action.startsWith("answer:") && question) {
+        const { questionId } = question;
+        const answer = Number(data.action.split(":")[1]);
+        return void request(async () => {
+          feedback = await islandApi.answer(id, expected, questionId, answer);
+          adopt(feedback.state);
+          view = { page: feedback.correct ? "correct" : "wrong", id };
+        });
+      }
+    }
     switch (data.action) {
       case "next": {
         const target = next[id];
@@ -317,7 +394,7 @@ export function mountTechnology(root: HTMLElement) {
   }
 
   window.addEventListener("storage", (event) => {
-    if (event.key !== logKey) return;
+    if (!preview || event.key !== logKey) return;
     log = readLog();
     now = Date.now();
     if (!root.hidden) display("");
@@ -325,9 +402,10 @@ export function mountTechnology(root: HTMLElement) {
 
   return {
     open() {
-      now = Date.now();
+      now = Date.now() + offset;
       view = { page: "list" };
-      display();
+      if (preview) display();
+      else void request(async () => adopt(await islandApi.technologies()));
       if (timer === undefined) timer = window.setInterval(refreshTime, 1_000);
     },
     close() {

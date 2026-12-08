@@ -9,15 +9,13 @@ import {
 } from "./camera";
 import { createAtmosphere } from "./atmosphere";
 import { demoMapSource, isWaterTerrain, type Cell } from "./map-data";
-import { hexKey, hexNeighbors, islandSouthBoundary, type Axial } from "./hex";
+import { axialToWorld, hexKey, hexNeighbors, islandSouthBoundary, type Axial } from "./hex";
 import { renderCells, worldApi, type IslandSnapshot } from "./world-api";
 import { mountMatchThree } from "./match3-ui";
 import type { Warehouse } from "./match3-api";
 import { mountSystemTheme } from "./theme";
 import { mountHomeNavigation } from "./home-navigation";
-import { penpotHomeIcons } from "./penpot-home-icons";
-import { matchThreeThemes } from "./match3";
-import { renderMatch3Chip } from "./penpot-match3-tiles";
+import { penpotHomeIcons, penpotResourceIcons } from "./penpot-home-icons";
 import { floodedTitle } from "./drainage";
 import "@fontsource-variable/inter-tight";
 import "@fontsource-variable/onest";
@@ -27,33 +25,47 @@ import "./penpot-layout.css";
 import "./settlement.css";
 import "./technology.css";
 import "./statistics.css";
+import type { Metrics } from "./island-api";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const $ = (id: string) => document.getElementById(id)!;
-const homeResourceThemes = new Map([
-  ["wood", matchThreeThemes.sawmill],
-  ["food", matchThreeThemes.farm],
-  ["stone", matchThreeThemes.quarry],
-  ["iron", matchThreeThemes.mine],
-]);
-
 function mountHomeHud() {
   document.querySelectorAll<HTMLImageElement>("[data-home-icon]").forEach((image) => {
     const name = image.dataset.homeIcon as keyof typeof penpotHomeIcons;
-    const theme = homeResourceThemes.get(name);
     const className = `home-art home-icon--${name}`;
-    image.outerHTML = theme
-      ? `<span class="${className}" aria-hidden="true">${renderMatch3Chip(theme.id, theme.mainChip, "home-resource-art")}</span>`
+    const resource = penpotResourceIcons.get(name);
+    image.outerHTML = resource
+      ? `<span class="${className} home-resource-art" aria-hidden="true"
+          style="--art-day: url('${resource}-day.svg'); --art-night: url('${resource}-night.svg')"></span>`
       : renderArt(penpotHomeIcons[name], className);
   });
-  window.addEventListener("match3:warehouse", (event) => {
-    const detail = (event as CustomEvent<Warehouse>).detail;
+  function showWarehouse(detail: Warehouse) {
     Object.entries(detail).forEach(([resource, stock]) => {
       const element = document.querySelector<HTMLElement>(`[data-home-resource="${resource}"]`);
       if (!element) return;
       element.textContent = String(stock.amount);
       if (element.nextElementSibling) element.nextElementSibling.textContent = `/ ${stock.limit}`;
     });
+  }
+  window.addEventListener("match3:warehouse", event => showWarehouse((event as CustomEvent<Warehouse>).detail));
+  window.addEventListener("island:statistics-unread", event => {
+    const unread = typeof (event as CustomEvent<unknown>).detail === "number";
+    const badge = document.querySelector<HTMLElement>(".statistics-notification");
+    if (badge) badge.hidden = !unread;
+    document.body.classList.toggle("statistics-alert-unread", unread);
+  });
+  window.addEventListener("island:economy", event => {
+    const { warehouse, metrics } = (event as CustomEvent<{ warehouse?: Warehouse; metrics?: Metrics }>).detail;
+    if (warehouse) showWarehouse(warehouse);
+    if (metrics) {
+      const happiness = document.querySelector(".home-happiness");
+      const score = happiness?.querySelector("b");
+      const label = happiness?.querySelector("span:not(.home-art) small");
+      const meter = happiness?.querySelector<HTMLElement>("i em");
+      if (score?.firstChild) score.firstChild.textContent = metrics.happiness + " ";
+      if (label) label.textContent = metrics.happiness >= 75 ? "Жителям хорошо" : metrics.happiness >= 45 ? "Есть трудности" : "Жителям нужна помощь";
+      if (meter) meter.style.width = metrics.happiness + "%";
+    }
   });
 }
 
@@ -72,7 +84,7 @@ function updateFloodHud(count: number) {
 async function start() {
   mountSystemTheme();
   mountHomeHud();
-  mountHomeNavigation(mountMatchThree());
+  const openShift = mountMatchThree();
   const preview = import.meta.env.DEV && new URLSearchParams(location.search).has("match3-preview");
   let snapshot: IslandSnapshot | undefined;
   if (!preview) {
@@ -124,6 +136,33 @@ async function start() {
   controls.maxZoom = 3;
   const raycaster = new T.Raycaster();
   const pointer = new T.Vector2();
+  const placementMarker = $("placement-marker");
+  const markerPoint = new T.Vector3();
+  let markerCell: Cell | undefined;
+
+  function pickCell(x: number, y: number) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.set((x - rect.left) / rect.width * 2 - 1, 1 - (y - rect.top) / rect.height * 2);
+    camera.updateMatrixWorld();
+    raycaster.setFromCamera(pointer, camera);
+    const hit = raycaster.intersectObjects(island.picking, false)[0];
+    return hit && cells[hit.object.userData.cellIndex];
+  }
+
+  function pickPlacement(x: number, y: number) {
+    const cell = pickCell(x, y);
+    window.dispatchEvent(new CustomEvent("settlement:cell", { detail: cell && { q: cell.q, r: cell.r } }));
+  }
+
+  function drawPlacementMarker() {
+    if (!markerCell) return;
+    const { x, z } = axialToWorld(markerCell, HEX_RADIUS);
+    markerPoint.set(x, markerCell.height + 0.04, z).project(camera);
+    const left = (markerPoint.x + 1) * canvas.clientWidth / 2;
+    const top = (1 - markerPoint.y) * canvas.clientHeight / 2;
+    placementMarker.style.transform = `translate(${left}px, ${top}px) translate(-50%, -50%)`;
+  }
+
   let tap: { id: number; x: number; y: number } | undefined;
   canvas.addEventListener("pointerdown", (event) => {
     tap = event.isPrimary && event.button === 0
@@ -137,13 +176,12 @@ async function start() {
   canvas.addEventListener("pointerup", (event) => {
     const started = tap;
     tap = undefined;
-    if (!started || event.pointerId !== started.id || !snapshot?.floodedCells?.length ||
+    const placing = document.body.classList.contains("settlement-live-placement");
+    if (!started || event.pointerId !== started.id || (!placing && !snapshot?.floodedCells?.length) ||
         Math.hypot(event.clientX - started.x, event.clientY - started.y) > 8) return;
-    const rect = canvas.getBoundingClientRect();
-    pointer.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
-    raycaster.setFromCamera(pointer, camera);
-    const hit = raycaster.intersectObjects(island.picking, false)[0];
-    if (hit && cells[hit.object.userData.cellIndex]?.flooded) $("open-drain").click();
+    if (placing) {
+      pickPlacement(event.clientX, event.clientY);
+    } else if (pickCell(event.clientX, event.clientY)?.flooded) $("open-drain").click();
   });
   let navigationRevision = 0;
   function reset() {
@@ -174,7 +212,10 @@ async function start() {
     camera.updateProjectionMatrix();
   }
   canvas.addEventListener("keydown", (e) => {
-    if (e.key === "+" || e.key === "=") zoom(1.2);
+    if (e.key === "Enter" && document.body.classList.contains("settlement-live-placement")) {
+      const field = document.querySelector(".settle-live .settle-spacer")?.getBoundingClientRect();
+      if (field) pickPlacement(field.x + field.width / 2, field.y + field.height / 2);
+    } else if (e.key === "+" || e.key === "=") zoom(1.2);
     else if (e.key === "-") zoom(1 / 1.2);
     else if (e.key === "Home") reset();
     else if (
@@ -226,7 +267,7 @@ async function start() {
   let nightBlend = document.body.classList.contains("night") ? 1 : 0;
   let revealedCell: Axial | undefined;
   let refreshTimer: number | undefined;
-  let worldQueue = Promise.resolve();
+  let worldQueue = Promise.resolve(true);
 
   function scheduleGrowth() {
     window.clearTimeout(refreshTimer);
@@ -275,6 +316,7 @@ async function start() {
 
     snapshot = next;
     updateFloodHud(next.floodedCells?.length ?? 0);
+    window.dispatchEvent(new Event("settlement:map-updated"));
     const destination = focus ?? revealedCell;
     if (destination) {
       const index = cells.findIndex((cell) => hexKey(cell) === hexKey(destination));
@@ -283,18 +325,33 @@ async function start() {
   }
 
   function updateWorld(focus?: Axial) {
-    if (!snapshot) return;
+    if (!snapshot) return Promise.resolve(false);
     worldQueue = worldQueue.then(async () => {
       try {
         await applySnapshot(await worldApi.load(), focus);
+        return true;
       } catch (error) {
         console.error("Не удалось обновить карту острова", error);
+        return false;
       } finally {
         scheduleGrowth();
       }
     });
+    return worldQueue;
   }
 
+  mountHomeNavigation(openShift, {
+    cells: () => cells,
+    preview(position, status) {
+      island.clearSelection();
+      markerCell = position && cells.find(cell => hexKey(cell) === hexKey(position));
+      placementMarker.hidden = !markerCell;
+      placementMarker.dataset.status = status ?? "ready";
+      drawPlacementMarker();
+    },
+    refresh: () => updateWorld(),
+  });
+  window.addEventListener("island:world-changed", event => updateWorld((event as CustomEvent<Axial>).detail));
   scheduleGrowth();
   window.addEventListener("match3:cell-revealed", (event) => {
     revealedCell = (event as CustomEvent<Axial>).detail;
@@ -331,7 +388,8 @@ async function start() {
   renderer.setAnimationLoop(() => {
     const dt = Math.min(clock.getDelta(), 0.1);
     const { classList } = document.body;
-    if (classList.contains("home-section-open") || classList.contains("match3-open")) return;
+    if (classList.contains("match3-open") ||
+        (classList.contains("home-section-open") && !classList.contains("settlement-live-placement"))) return;
     const night = document.body.classList.contains("night");
     nightBlend = T.MathUtils.damp(nightBlend, night ? 1 : 0, 2, dt);
     (scene.background as T.Color)
@@ -383,6 +441,10 @@ async function start() {
     camera.position.add(
       targetCorrection.copy(controls.target).sub(previousTarget),
     );
+    if (markerCell) {
+      camera.updateMatrixWorld();
+      drawPlacementMarker();
+    }
     atmosphere.fog.render(scene);
   });
   $("loading").hidden = true;

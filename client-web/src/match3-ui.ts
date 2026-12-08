@@ -129,6 +129,7 @@ export function mountMatchThree() {
   let screen: Screen = "hub";
   let modal: Modal;
   let selectedTheme: MatchThreeTheme = matchThreeThemes.sawmill;
+  let selectedBuildingId: string | undefined;
   let shift: Shift | undefined;
   let selected: Position | undefined;
   let hint: Position[] = [];
@@ -139,6 +140,7 @@ export function mountMatchThree() {
   let boardPhase: "swap" | "return" | "clear" | "drop" | undefined;
   let busy = false;
   let lastLightningYield: number | undefined;
+  let lastMoveYield: number | undefined;
   let warehouse = initialWarehouse;
   let serverSavedAt = 0;
   let serverShifts: Match3State["shifts"] = [];
@@ -173,7 +175,8 @@ export function mountMatchThree() {
     document.body.classList.remove("match3-open");
     syncBrowserTheme();
   };
-  const open = (dedicated = false, shiftId?: ShiftId) => {
+  const open = (dedicated = false, shiftId?: ShiftId, buildingId?: string) => {
+    selectedBuildingId = buildingId;
     requestedDrain = dedicated;
     if (shiftId && (screen === "hub" || screen === "brief")) {
       selectedTheme = themeFor(shiftId, serverShifts.find((item) => item.shiftId === shiftId));
@@ -318,6 +321,8 @@ export function mountMatchThree() {
     if (selected) return "Выбери соседнюю фишку для обмена.";
     if (shift.theme.id === "sawmill" && shift.theme.kind === "resource" && shift.moves === 1)
       return `Последний ход: собери ещё ${Math.max(0, shift.theme.goal - shift.collected)} бревна для бонуса.`;
+    if (lastMoveYield && shift.theme.kind === "resource")
+      return `+${lastMoveYield} ${shift.theme.resourceName}! Новые фишки уже заполнили поле.`;
     if (shift.wet?.dedicated) return "Собирай ряды на мокрых ячейках. 2 ячейки — 1 гекс.";
     return shift.theme.fieldNote;
   }
@@ -700,16 +705,7 @@ export function mountMatchThree() {
   function showRun(run: LocalRun) {
     const bonus = serverShifts.find((item) => item.shiftId === run.shiftId)?.goal.bonus ?? run.goal.bonus;
     const base = themeFor(run.shiftId, { goal: { ...run.goal, bonus }, moves: run.movesTotal });
-    const theme: MatchThreeTheme = run.wet?.dedicated ? {
-      ...base,
-      title: "Осушение",
-      mainChipName: "Мокрые ячейки",
-      kind: "drain",
-      goal: run.wet.target,
-      bonus: 0,
-      contextText: "До 5 клеток острова за смену",
-      fieldNote: "Собирай ряды на мокрых ячейках. 2 ячейки — 1 гекс.",
-    } : base;
+    const theme = run.wet?.dedicated ? drainageTheme(base, run.wet.target) : base;
     selectedTheme = theme;
     shift = {
       theme,
@@ -728,6 +724,19 @@ export function mountMatchThree() {
     hint = [];
     modal = run.paused ? "pause" : undefined;
     screen = "game";
+  }
+
+  function drainageTheme(base: MatchThreeTheme, target: number): MatchThreeTheme {
+    return {
+      ...base,
+      title: "Осушение",
+      mainChipName: "Мокрые ячейки",
+      kind: "drain",
+      goal: target,
+      bonus: 0,
+      contextText: "До 5 клеток острова за смену",
+      fieldNote: "Собирай ряды на мокрых ячейках. 2 ячейки — 1 гекс.",
+    };
   }
 
   function showResult(saved: Match3Result, restored = false) {
@@ -815,7 +824,7 @@ export function mountMatchThree() {
   }
 
   async function loadState(next: "hub" | "brief" | "drain" = "hub") {
-    const state = await match3Api.state();
+    const state = await match3Api.state(next === "brief" ? selectedBuildingId : undefined);
     if (requestedDrain) next = "drain";
     requestedDrain = false;
     const key = "match3:run:" + state.playerId;
@@ -827,8 +836,11 @@ export function mountMatchThree() {
     serverShifts = state.shifts;
     savedDigDepth = state.digDepth;
     floodedCount = state.floodedCount ?? 0;
+    window.dispatchEvent(new CustomEvent("island:economy", { detail: { metrics: state.islandMetrics } }));
+    window.dispatchEvent(new CustomEvent("island:statistics-unread", { detail: state.statisticsUnreadDay }));
     excavationSiteId = state.excavation?.siteId;
     lastLightningYield = undefined;
+    lastMoveYield = undefined;
     clearAnimation();
     publishWarehouse();
 
@@ -934,6 +946,7 @@ export function mountMatchThree() {
   }
 
   function startShift(dedicated = false) {
+    lastMoveYield = undefined;
     const id = dedicated ? "sawmill" : selectedTheme.id;
     const rules = serverShifts.find((item) => item.shiftId === id);
     if (!rules || (!dedicated && !rules.available)) {
@@ -941,8 +954,26 @@ export function mountMatchThree() {
       modal = reason && errorModals[reason.code];
       if (!modal) issue = { message: reason?.code === "no_excavation_site"
         ? "Сейчас нет доступного участка для раскопок."
-        : "Не удалось загрузить правила смены.", retry: () => loadState("brief") };
+        : reason?.message ?? "Не удалось загрузить правила смены.", retry: () => loadState("brief") };
       render();
+      return;
+    }
+    const buildingId = selectedBuildingId ?? rules.buildingId;
+    if (!dedicated && buildingId) {
+      const key = newMatch3RunId();
+      void perform(async () => {
+        const started = await match3Api.startBuilding(id, buildingId, key);
+        const run: LocalRun = {
+          runId: started.runId, shiftId: started.shiftId, goal: started.goal,
+          board: started.board, movesLeft: started.movesLeft, movesTotal: started.movesLeft,
+          chargesLeft: started.chargesLeft, lightningEnabled: started.chargesLeft > 0,
+          digDepth: started.digDepth, collected: started.collected, legacyRevision: started.revision,
+          wet: started.wet ?? undefined,
+        };
+        lastLightningYield = undefined;
+        rememberRun(run);
+        showRun(run);
+      });
       return;
     }
     const depth = id === "dig" ? savedDigDepth : 0;
@@ -1065,6 +1096,7 @@ export function mountMatchThree() {
     }
     const { row } = selected;
     selected = undefined;
+    lastMoveYield = undefined;
     hint = [];
     shift.lightningArmed = false;
     const current = shift;
@@ -1085,6 +1117,7 @@ export function mountMatchThree() {
     }
     selected = undefined;
     lastLightningYield = undefined;
+    lastMoveYield = undefined;
     hint = [];
     const current = shift;
     return perform(async () => {
@@ -1097,6 +1130,7 @@ export function mountMatchThree() {
       await wait(180);
       if (move.accepted) {
         await showCascade(next, move.steps);
+        lastMoveYield = move.collected;
       } else {
         presentationBoard = move.swappedBoard;
         boardPhase = "return";
@@ -1128,6 +1162,7 @@ export function mountMatchThree() {
       return;
     }
     lastLightningYield = undefined;
+    lastMoveYield = undefined;
     if (!selected || samePosition(selected, clicked) || !areAdjacent(selected, clicked)) {
       selected = samePosition(selected, clicked) ? undefined : clicked;
       hint = [];
@@ -1181,6 +1216,7 @@ export function mountMatchThree() {
     }
     else if (action === "brief") {
       const id = target.dataset.shift as ShiftId;
+      selectedBuildingId = undefined;
       selectedTheme = themeFor(id, serverShifts.find((item) => item.shiftId === id));
       screen = "brief";
     } else if (action === "start") {
@@ -1260,7 +1296,7 @@ export function mountMatchThree() {
       const fixture = (event as CustomEvent<{
         theme: ShiftId; night: boolean; screen: Screen; modal?: Modal;
         board?: (ChipId | "digRock")[][]; moves?: number; collected?: number; depth?: number;
-        charges?: number; lightningEnabled?: boolean; armed?: boolean; selected?: Position; hint?: Position[]; lightningYield?: number;
+        charges?: number; lightningEnabled?: boolean; armed?: boolean; selected?: Position; hint?: Position[]; lightningYield?: number; moveYield?: number;
         clearing?: Position[]; stock?: number; won?: boolean; question?: Match3Question; answer?: Match3Answer;
         wet?: WetProgress; drain?: DrainResult;
       }>).detail;
@@ -1269,6 +1305,7 @@ export function mountMatchThree() {
       open();
       root.classList.add("m3-preview");
       selectedTheme = matchThreeThemes[fixture.theme];
+      if (fixture.wet?.dedicated) selectedTheme = drainageTheme(selectedTheme, fixture.wet.target);
       screen = fixture.screen;
       modal = fixture.modal;
       const depth = fixture.depth ?? 0;
@@ -1284,6 +1321,7 @@ export function mountMatchThree() {
         wet: fixture.wet,
       };
       lastLightningYield = fixture.lightningYield;
+      lastMoveYield = fixture.moveYield;
       selected = fixture.selected;
       hint = fixture.hint ?? [];
       clearing = fixture.clearing ?? [];
@@ -1311,5 +1349,5 @@ export function mountMatchThree() {
   publishWarehouse();
   render();
   if (!preview) void perform(loadState);
-  return (id: ShiftId) => open(false, id);
+  return (id: ShiftId, buildingId?: string) => open(false, id, buildingId);
 }

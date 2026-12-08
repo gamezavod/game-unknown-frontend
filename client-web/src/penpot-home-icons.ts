@@ -6,3 +6,6 @@ export const penpotHomeIcons = {
   launcher: "/ui/penpot-match3/launcher.png",
   wave: "/ui/penpot-flood/wave.png",
 } as const;
+
+export const penpotResourceIcons = new Map(["wood", "food", "stone", "iron"].map(name =>
+  [name, `/ui/penpot-home/${name}`]));

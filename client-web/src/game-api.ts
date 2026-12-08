@@ -53,7 +53,8 @@ export async function gameRequest<T>(path: string, body?: object, key?: string):
   }
   if (!response.ok) {
     const error = await response.json().catch(() => null);
-    const code = typeof error?.code === "string" ? error.code : "api_error";
+    const code = typeof error?.code === "string" ? error.code
+      : response.status === 409 && Number.isFinite(error?.current?.serverSavedAt) ? "stale_world" : "api_error";
     throw new GameApiError(response.status, code, response.status >= 500 || response.status === 408 || response.status === 429);
   }
   try {

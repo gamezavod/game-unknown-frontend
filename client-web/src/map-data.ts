@@ -20,6 +20,21 @@ export const buildingNames = {
 export type Terrain = keyof typeof terrainNames;
 export const isWaterTerrain = (type: Terrain) => type === "water" || type === "river";
 export type Building = keyof typeof buildingNames;
+export const structureNames = {
+  ...buildingNames,
+  residence: "Резиденция",
+  quarry: "Каменоломня",
+  mine: "Рудник",
+  waterworks: "Водокачка",
+  coal: "Угольная станция",
+  wind: "Ветряк",
+  solar: "Солнечная панель",
+  battery: "Аккумулятор",
+  hydro: "ГЭС",
+  recycling: "Центр переработки",
+  park: "Парк",
+};
+export type StructureType = keyof typeof structureNames;
 export interface Cell extends Axial {
   type: Terrain;
   /** Высота верхней поверхности над уровнем моря, в единицах сцены. */
@@ -29,6 +44,8 @@ export interface Cell extends Axial {
   /** Вариант декоративной модели (0–2), без влияния на механику. */
   variant?: number;
   building?: Building;
+  /** Фактическое назначение постройки, если базовая модель используется повторно. */
+  structureType?: StructureType;
   /** Признак посадки для рендера, ландшафт до роста остаётся лугом. */
   sapling?: boolean;
   /** Признак временного подтопления для сцены. Обычную воду и реки не осушаем. */
@@ -77,7 +94,10 @@ export function parseCells(value: unknown, allowEmpty = false): Cell[] {
         (typeof c.rotation !== "number" || !Number.isFinite(c.rotation))) ||
       (c.building !== undefined &&
         (typeof c.building !== "string" ||
-          !Object.hasOwn(buildingNames, c.building)))
+          !Object.hasOwn(buildingNames, c.building))) ||
+      (c.structureType !== undefined &&
+        (!c.building || typeof c.structureType !== "string" ||
+          !Object.hasOwn(structureNames, c.structureType)))
     ) {
       throw new Error("Неверные данные клетки");
     }
