@@ -1,8 +1,11 @@
 import { penpotVectors } from "./penpot-vectors";
 
-/** SVG-геометрия Penpot и исходные векторные emoji. */
+/** Иконки и графика главного экрана из Penpot. */
 export const penpotHomeIcons = {
   ...penpotVectors,
-  launcher: "/ui/noto-emoji/emoji_u1f9e9.svg",
+  launcher: "/ui/penpot-match3/launcher.png",
   wave: "/ui/penpot-flood/wave.png",
 } as const;
+
+export const penpotResourceIcons = new Map(["wood", "food", "stone", "iron"].map(name =>
+  [name, `/ui/penpot-home/${name}`]));

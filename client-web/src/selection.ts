@@ -1,7 +1,15 @@
 import type { Ray } from "three";
 import type { FogRegion } from "./northern-fog";
 import { fogOpacityAlongRay } from "./fog-sampling";
-import type { Cell } from "./map-data";
+import type { Cell, Terrain } from "./map-data";
+
+export function placementIssue(cell: Cell | undefined, terrain: readonly Terrain[]) {
+  if (cell?.state !== "visible") return "unexplored";
+  if (cell.flooded) return "flooded";
+  if (cell.building) return "occupied";
+  if (cell.sapling) return "sapling";
+  return terrain.includes(cell.type) ? undefined : "terrain";
+}
 
 export function canSelectCell(
   cells: readonly Cell[],

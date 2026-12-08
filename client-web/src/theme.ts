@@ -3,7 +3,11 @@ export function syncBrowserTheme() {
   const night = document.body.classList.contains("night");
   const inSection = document.body.classList.contains("match3-open")
     || document.body.classList.contains("home-section-open");
-  const color = inSection
+  const inRating = document.body.classList.contains("statistics-open")
+    && document.querySelector("#statistics")?.getAttribute("data-view") === "rating";
+  const color = inRating
+    ? night ? "#163b50" : "#80c8c9"
+    : inSection
     ? night ? "#0d202b" : "#f1f5ef"
     : night ? "#102a40" : "#b8d2ce";
   const scheme = night ? "dark" : "light";

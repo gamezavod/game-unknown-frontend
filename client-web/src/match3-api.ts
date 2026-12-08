@@ -1,6 +1,7 @@
 import type { Board, ChipId, ShiftId } from "./match3";
 import type { WetProgress } from "./drainage";
 import type { Axial } from "./hex";
+import type { Metrics } from "./island-api";
 import { gameRequest as request, withGuestWorld } from "./game-api";
 export { GameApiError as Match3ApiError } from "./game-api";
 export { newGameId as newMatch3RunId } from "./game-api";
@@ -18,6 +19,7 @@ export interface Goal {
 
 export interface ShiftView {
   shiftId: ShiftId;
+  buildingId?: string;
   goal: Goal;
   moves: number;
   moveBreakdown?: {
@@ -76,6 +78,7 @@ export interface Match3Answer {
 
 export interface Match3Run {
   runId: string;
+  buildingId?: string;
   shiftId: ShiftId;
   board: Board;
   goal: Goal;
@@ -99,6 +102,8 @@ export interface Match3State {
   activeRun: Match3Run | null;
   lastResult: Omit<Match3Result, "serverSavedAt"> | null;
   floodedCount?: number;
+  islandMetrics?: Metrics;
+  statisticsUnreadDay?: number;
 }
 
 export interface ClientResult {
@@ -116,8 +121,12 @@ export interface ClientResult {
 
 const prefix = "/game/match3";
 export const match3Api = {
-  state() {
-    return withGuestWorld(() => request<Match3State>(`${prefix}/state`));
+  state(buildingId?: string) {
+    const query = buildingId ? "?building_id=" + encodeURIComponent(buildingId) : "";
+    return withGuestWorld(() => request<Match3State>(prefix + "/state" + query));
+  },
+  startBuilding(shiftId: ShiftId, buildingId: string, key: string) {
+    return request<Match3Run>(prefix + "/runs", { shiftId, buildingId }, key);
   },
   pause(result: ClientResult, board: Board) {
     return request<Match3Run>(`${prefix}/pause`, { ...result, board });

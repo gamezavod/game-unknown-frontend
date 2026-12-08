@@ -5,6 +5,7 @@ import {
   canSelectCell,
   canPickCell,
   createCellSelection,
+  placementIssue,
   selectableCellIndices,
 } from "./selection";
 const cells: Cell[] = [
@@ -51,4 +52,18 @@ test("тап по туману не выбирает даже открытую �
   expect(canPickCell(cells, 1, clearRay, 30, fog)).toBe(false);
   // Ближний объект перед объёмом остаётся доступным.
   expect(canPickCell(cells, 0, hiddenRay, 5, fog)).toBe(true);
+});
+
+test("размещение учитывает местность и занятость клетки", () => {
+  const grass = cells[0];
+  for (const variant of [0, 1, 2]) {
+    expect(placementIssue({ ...grass, variant }, ["grass"])).toBeUndefined();
+    expect(placementIssue({ ...grass, variant, type: "forest" }, ["grass"])).toBe("terrain");
+  }
+  expect(placementIssue({ ...grass, sapling: true }, ["grass"])).toBe("sapling");
+  expect(placementIssue({ ...grass, building: "home" }, ["grass"])).toBe("occupied");
+  expect(placementIssue({ ...grass, flooded: true }, ["grass"])).toBe("flooded");
+  expect(placementIssue(cells[1], ["grass"])).toBe("unexplored");
+  expect(placementIssue(cells[2], ["grass"])).toBe("terrain");
+  expect(placementIssue(cells[2], ["grass", "coast"])).toBeUndefined();
 });
