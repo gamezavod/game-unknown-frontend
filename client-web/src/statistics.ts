@@ -27,10 +27,11 @@ function title(copy: string) {
   return `<h1 id="statistics-title" tabindex="-1">${copy}</h1>`;
 }
 
-function titleDetail(copy: string, help = false) {
+function titleDetail(copy: string, help = false, controls = "") {
   return `<header class="statistics-detail-header">
       ${actionButton("", "back", "statistics-back", "Назад")}
       ${title(copy)}
+      ${controls}
       ${help ? actionButton("", "help", "statistics-info", "Справка по показателю") : ""}
     </header>`;
 }
@@ -117,14 +118,13 @@ function metricDetail(id: MetricId, day: number, mode: HistoryMode) {
 function ranking(board?: RatingPage) {
   const own = board?.own;
   const count = board?.entries.length ?? rankedIslands.length;
-  const size = count <= 2 ? 200 : count <= 4 ? 375 : 550;
+  const size = count <= 2 ? 166 : count <= 4 ? 341 : 525;
   const pagination = board && board.pages > 1 ? `<nav class="rating-pages" aria-label="Страницы рейтинга">
-      <button data-page="${board.page - 1}" ${board.page === 1 ? "disabled" : ""}>Назад</button>
-      <span>${board.page} из ${board.pages}</span>
-      <button data-page="${board.page + 1}" ${board.page >= board.pages ? "disabled" : ""}>Дальше</button></nav>` : "";
-  return `${titleDetail("Рейтинг островов")}
+    <button aria-label="Предыдущая страница" data-page="${board.page - 1}" ${board.page === 1 ? "disabled" : ""}>‹</button>
+    <span>${board.page} / ${board.pages}</span>
+    <button aria-label="Следующая страница" data-page="${board.page + 1}" ${board.page >= board.pages ? "disabled" : ""}>›</button></nav>` : "";
+  return `${titleDetail("Рейтинг островов", false, pagination)}
     <p class="statistics-rating-note">${board?.total === 1 ? "Пока здесь только твой остров." : "Выбери остров, чтобы отправиться в гости."}</p>
-    ${board ? '<p class="rating-rule">Больше жителей, выше счастье и меньше загрязнение — больше очков.</p>' : ""}
     <div class="statistics-archipelago" style="min-height:${size}px">${themedArt("archipelago", "statistics-archipelago-art")}
       <ol>${rankedIslands.slice(0, count).map(({ name, player, residents, x, y }, i) => {
         const item = board?.entries[i];
@@ -133,14 +133,15 @@ function ranking(board?: RatingPage) {
         const content = `${themedArt(`island-${i + 1}`, "statistics-island-art")}
           <span class="statistics-island-tag"><strong>${item?.rank ?? i + 1}</strong><span>
             <b>${escapeText(item?.name ?? name)}</b>
-            <small>${mine ? "Твой остров" : escapeText(item?.player ?? player)}${item ? `<br>${item.score} очк.` : ` · ${residents} жит.`}</small>
+            <small>${item ? `${mine ? "Ты · " : ""}${item.score} очк.` : `${escapeText(player)} · ${residents} жит.`}</small>
           </span></span>`;
         if (item) return `<li style="${style}"><button class="statistics-island-link" type="button"
+          aria-label="${item.rank}. ${escapeText(item.name)}, ${mine ? "твой остров" : escapeText(item.player)}, ${item.score} очк."
           ${mine ? 'data-stat-section="game"' : `data-island-index="${i}"`}>${content}</button></li>`;
         return `<li style="${style}">${i === 0 ? actionButton(content, "island", "statistics-island-link") : content}</li>`;
       }).join("")}</ol>
-    </div>${pagination}
-    <section class="statistics-rank"><h2>Твоя позиция</h2><div><strong>${own?.rank ?? 24}</strong>
+    </div>
+    <section class="statistics-rank"><h2>Твоя позиция</h2>${board ? '<button type="button" class="statistics-info rating-info" aria-label="Как начисляют очки" data-rating-info></button>' : ""}<div><strong>${own?.rank ?? 24}</strong>
       <span><b>${own ? escapeText(own.name) : "Твой остров"}</b><small>Игровой день ${own?.day ?? 7}</small></span>
       <b>${own ? own.score + " очк." : "18"}</b></div></section>`;
 }
@@ -473,6 +474,19 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
     const { statSection, statMetric, statDay, statAction } = button.dataset;
     if (statSection) return openSection(statSection as Section);
     if (statAction === "rating") return void loadSocial({ page: 1 });
+    if (button.hasAttribute("data-rating-info")) {
+      const dialog = document.createElement("dialog");
+      dialog.className = "statistics-help";
+      dialog.setAttribute("aria-labelledby", "rating-help-title");
+      dialog.innerHTML = `<h2 id="rating-help-title">Как начисляют очки</h2>
+        <p>Чем больше жителей и выше их счастье, тем больше очков. Загрязнение снижает результат.</p>
+        <p>Очки = жители × счастье × (200 − загрязнение) / 2000. Результат округляется до целого.</p>
+        <form method="dialog"><button class="statistics-primary">Понятно</button></form>`;
+      dialog.onclose = () => dialog.remove();
+      root.append(dialog);
+      dialog.showModal();
+      return;
+    }
     if (button.dataset.page) return void loadSocial({ page: Number(button.dataset.page) });
     if (button.dataset.islandIndex !== undefined) {
       const entry = board?.entries[Number(button.dataset.islandIndex)];

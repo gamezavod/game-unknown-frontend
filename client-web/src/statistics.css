@@ -54,6 +54,9 @@
   --statistics-primary-text: #0d202b;
 }
 .statistics-screen { position: relative; display: flex; flex-direction: column; min-height: 100%; gap: 8px; }
+/* Нижние 16 px фрейма Island в Penpot заходят в зону жестов. Там только фон. */
+.statistics[data-view="island"] { margin-bottom: -16px; }
+.statistics[data-view="island"] .statistics-screen { padding-bottom: 16px; }
 .statistics-screen > * { flex-shrink: 0; }
 .statistics :is(h1, h2, h3, p, ol, dl, dd, figure) { margin: 0; color: inherit; font: inherit; letter-spacing: normal; }
 .statistics ol { padding: 0; list-style: none; }
@@ -280,7 +283,17 @@
 }
 .statistics-island-tag b { display: block; font-size: 13px; font-weight: 700; line-height: 16px; }
 .statistics-island-tag small { display: block; margin-top: 1px; font-size: 11px; line-height: 14px; }
-.statistics-rank { display: grid; gap: 6px; margin-top: 4px; }
+.statistics-rank { position: relative; display: grid; gap: 6px; margin-top: 4px; }
+.statistics .rating-info {
+  position: absolute;
+  right: 4px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
 .statistics-rank > div {
   display: flex;
   align-items: center;
@@ -376,15 +389,17 @@
   color: var(--accent);
   font-weight: 600;
 }
-.statistics .rating-rule { margin: 6px 0; font-size: 13px; color: var(--muted); }
-.rating-pages { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; }
-.statistics .rating-pages button { padding: 10px 16px; border-radius: 12px; background: var(--card); }
+.rating-pages { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.statistics .rating-pages button { width: 40px; height: 40px; border-radius: 12px; background: var(--card); font-size: 24px; }
 .rating-pages button:disabled { opacity: .5; }
 .statistics .statistics-island-tag > strong, .statistics .statistics-rank strong { min-width: fit-content; padding-inline: 4px; }
 .statistics-island-tag > span { min-width: 0; overflow-wrap: anywhere; }
-.statistics-island-tag { overflow: hidden; }
+.statistics-island-tag b, .statistics-island-tag small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.statistics-island-link[aria-label] .statistics-island-tag { gap: 5px; padding-inline: 6px; }
+.statistics-island-link[aria-label] .statistics-island-tag b { font-size: 12px; }
+.statistics-archipelago li, .statistics .statistics-island-link { grid-template-columns: minmax(0, 1fr); }
 .statistics .statistics-archipelago li { left: min(var(--island-left), 58%); }
-@media (max-width: 375px) {
+@media (max-width: 390px) {
   .statistics .statistics-archipelago ol {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
