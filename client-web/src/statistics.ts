@@ -50,7 +50,7 @@ interface MetricCardData {
 function overviewCard(id: MetricId, mode: HistoryMode, live?: MetricCardData) {
   const metric = metrics[id];
   if (mode === "empty") return `<section class="statistics-empty-card">
-    <h2>${metric.title}</h2><strong>—</strong><p>Первые измерения появятся после игрового дня.</p>
+    <h2>${metric.title}</h2><strong>—</strong><p>${metric.legend ?? "Выработка и потребление энергии"}</p>
   </section>`;
   const first = mode === "first-day";
   return `<button type="button" class="statistics-metric statistics-metric--${id}" data-stat-metric="${id}">
@@ -70,7 +70,7 @@ function overviewHeading(rating = false) {
 
 function emptyOverview() {
   return `<div class="statistics-empty">
-    <p>Поиграй на острове: история начнётся<br>после первого игрового дня.</p>
+    <p>История появится в конце первого игрового дня.</p>
     <button type="button" class="statistics-primary" data-stat-section="game">Вернуться на остров</button>
   </div>`;
 }
