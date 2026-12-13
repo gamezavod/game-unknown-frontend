@@ -466,6 +466,7 @@ body.home-section-open #home-ui { overflow: hidden; pointer-events: auto; }
 
 /* Состояния и диалоги «3 в ряд». */
 .m3-primary { background: #14795c; color: #fff; }
+#match3[aria-busy="true"] button:disabled:not([data-cell]) { opacity: .62; cursor: wait; }
 .m3-screen--night .m3-primary { background: #abf1cc; color: #0d202b; }
 .m3-screen--night :is(.m3-move-card strong, .m3-result-card b, .m3-result-total b) { color: #abf1cc; }
 .m3-screen--night .m3-stock-card em { background: var(--accent); }

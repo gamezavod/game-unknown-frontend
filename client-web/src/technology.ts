@@ -243,6 +243,7 @@ export function mountTechnology(root: HTMLElement) {
       : page === "list" ? renderList() : renderDetail(view.id, page);
     root.innerHTML = `<div class="tech-screen">${contents}${error ? `<p role="alert">${escapeText(error)}</p>${remote ? button("Обновить данные", "refresh") : ""}` : ""}</div>`;
     root.setAttribute("aria-busy", String(busy));
+    if (busy) root.querySelectorAll("button").forEach(button => { button.disabled = true; });
     root.scrollTop = 0;
     if (focus) root.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
   }

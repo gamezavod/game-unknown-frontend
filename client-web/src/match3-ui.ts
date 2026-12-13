@@ -1,4 +1,5 @@
 import { renderArt } from "./ui-art";
+import { escapeText } from "./island-api";
 import { syncBrowserTheme } from "./theme";
 import { penpotVectors } from "./penpot-vectors";
 import { match3Tile, renderMatch3Chip, renderMatch3Tile } from "./penpot-match3-tiles";
@@ -91,7 +92,7 @@ type ResultQuiz =
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 const resources = { sawmill: "wood", farm: "food", quarry: "stone", mine: "iron" } as const;
-const initialWarehouse: Warehouse = {
+const previewWarehouse: Warehouse = {
   wood: { amount: 120, limit: 200 },
   food: { amount: 80, limit: 200 },
   stone: { amount: 60, limit: 200 },
@@ -141,7 +142,8 @@ export function mountMatchThree() {
   let busy = false;
   let lastLightningYield: number | undefined;
   let lastMoveYield: number | undefined;
-  let warehouse = initialWarehouse;
+  let initialLoad: Promise<void> | undefined;
+  let warehouse = preview ? previewWarehouse : undefined;
   let serverSavedAt = 0;
   let serverShifts: Match3State["shifts"] = [];
   let activeRun: LocalRun | undefined;
@@ -187,7 +189,13 @@ export function mountMatchThree() {
     modal = undefined;
     syncBrowserTheme();
     render();
-    if (!preview) void perform(() => loadState(shiftId ? "brief" : "hub"));
+    if (preview) return;
+    if (initialLoad) {
+      // Первый запрос уже загружает список. Для конкретной постройки нужны её правила.
+      if (shiftId) void initialLoad.then(() => perform(() => loadState("brief")));
+    } else {
+      void perform(() => loadState(shiftId ? "brief" : "hub"));
+    }
   };
   entry.addEventListener("click", () => open());
   $("#open-drain").addEventListener("click", () => open(true));
@@ -197,7 +205,7 @@ export function mountMatchThree() {
   }
 
   function stockFor(id: ShiftId) {
-    return id === "dig" ? { amount: 0, limit: 0 } : warehouse[resources[id]];
+    return id === "dig" || !warehouse ? { amount: 0, limit: 0 } : warehouse[resources[id]];
   }
 
   function themeFor(id: ShiftId, rules?: Pick<ShiftView, "goal" | "moves">): MatchThreeTheme {
@@ -371,15 +379,15 @@ export function mountMatchThree() {
       const retry = issue.retry
         ? '<button class="m3-primary" data-action="retry">Повторить</button><button class="m3-secondary" data-action="close">На остров</button>'
         : '<button class="m3-primary" data-action="close-issue">Понятно</button>';
-      return `<div class="m3-modal-backdrop"><section class="m3-modal" role="alertdialog" aria-modal="true" aria-label="Рабочие смены"><p>${issue.message}</p>${retry}</section></div>`;
+      return `<div class="m3-modal-backdrop"><section class="m3-modal" role="alertdialog" aria-modal="true" aria-label="Рабочие смены"><p>${escapeText(issue.message)}</p>${retry}</section></div>`;
     }
     if (!modal) return "";
-    const theme = screen === "brief" ? selectedTheme : shift?.theme ?? selectedTheme;
+    const theme = screen === "game" && shift ? shift.theme : selectedTheme;
     const details = {
       noEnergy: { icon: "energy", title: "Нужно больше энергии", body: "Молния доступна при достаточном энергоснабжении острова. Пока можно собирать обычные ряды.", action: "Понятно" },
       noCharges: { icon: "energy", title: "Молния уже использована", body: "В этой смене заряд закончился. Продолжай собирать ряды. Новый заряд будет в следующей смене.", action: "Понятно" },
-      storageFull: { icon: "box", title: `Склад ${theme.resourceName} заполнен`, body: "Потрать накопленное или построй ещё склад. Смена станет доступна, когда освободится место.", action: "К складу" },
-      noWorkers: { icon: "worker", title: "Нужны работники", body: "Без работников смена не начнётся. Назначь хотя бы одного жителя в лесопилку.", action: "Назначить работников" },
+      storageFull: { icon: "box", title: `Склад ${theme.resourceName} заполнен`, body: "Потрать накопленное или построй ещё склад. Смена станет доступна, когда освободится место.", action: "Понятно" },
+      noWorkers: { icon: "worker", title: "Нужны работники", body: "В «Поселении» открой постройки, выбери нужное здание и назначь хотя бы одного жителя.", action: "Понятно" },
       hint: { icon: "hint", title: "Как найти ход", body: "Найди две одинаковые фишки рядом. Поменяй соседнюю фишку так, чтобы собрать ряд из трёх или больше.", action: "Понятно" },
     } as const;
     let content: string;
@@ -401,13 +409,18 @@ export function mountMatchThree() {
     return `<div class="m3-modal-backdrop" role="presentation"><section class="m3-modal m3-modal--${modal}" role="dialog" aria-modal="true" aria-label="${modal === "pause" ? "Смена на паузе" : modal === "rules" ? "Как играть" : details[modal].title}">${content}</section></div>`;
   }
 
-  function hubCard(id: ShiftId, detail: string) {
+  function hubCard(id: ShiftId, resource: string) {
     const { icon, title } = matchThreeThemes[id];
     const rules = serverShifts.find((item) => item.shiftId === id);
-    if (rules && id !== "dig") {
-      const resource = detail.split(" · ")[0];
-      detail = `${resource} · ${workersLabel(rules.assignedWorkers)}`;
-    }
+    const reason = rules?.reasons[0]?.code;
+    let detail = resource;
+    if (!preview && !rules) detail = "Загружаем условия…";
+    else if (reason === "building_required") detail = "Построй в поселении";
+    else if (reason === "archaeologist_required") detail = "Пригласи археолога";
+    else if (reason === "no_workers") detail = "Назначь работников";
+    else if (reason === "warehouse_full") detail = "Склад заполнен";
+    else if (id !== "dig" && rules) detail = `${resource} · ${workersLabel(rules.assignedWorkers)}`;
+    else if (id !== "dig" && preview) detail = `${resource} · ${workersLabel(id === "mine" ? 1 : 2)}`;
     const iconArt = renderMatch3Chip(id, icon, "m3-card-icon");
     return `<button class="m3-work-card" data-action="brief" data-shift="${id}">${iconArt}<span><b>${title}</b><small>${detail}</small></span><i>${controlIcon("next")}</i></button>`;
   }
@@ -415,11 +428,11 @@ export function mountMatchThree() {
   function renderHub() {
     root.innerHTML = `<section class="m3-screen m3-hub${nightClass()}">
       <header class="m3-header"><button class="m3-icon-button" data-action="close" aria-label="Вернуться на остров">${controlIcon("back")}</button><div><h1>Рабочие смены</h1><p>Ресурсы для твоего острова</p></div></header>
-      <main><section class="m3-hub-intro"><b>Каждому месту — своя смена</b><p>Собирай фишки на поле 8×8. Выбери, что нужно острову сейчас.</p></section>
-        ${hubCard("sawmill", "Дерево · 2 работника")}
-        ${hubCard("farm", "Еда · 2 работника")}
-        ${hubCard("quarry", "Камень · 2 работника")}
-        ${hubCard("mine", "Железо · 1 работник")}
+      <main><section class="m3-hub-intro"><b>Откуда берутся ресурсы?</b><p>Работники добывают их каждый час даже без смен. Собирай фишки, чтобы получить больше.</p></section>
+        ${hubCard("sawmill", "Дерево")}
+        ${hubCard("farm", "Еда")}
+        ${hubCard("quarry", "Камень")}
+        ${hubCard("mine", "Железо")}
         ${hubCard("dig", "Новый участок · древняя находка")}
       </main>
       <footer class="m3-screen-actions"><button class="m3-secondary" data-action="close">На остров</button></footer>
@@ -430,6 +443,10 @@ export function mountMatchThree() {
     const theme = selectedTheme;
     const { amount, limit } = stockFor(theme.id);
     const rules = serverShifts.find((item) => item.shiftId === theme.id);
+    if (!preview && (!rules || !warehouse)) {
+      root.innerHTML = `<section class="m3-screen m3-brief${nightClass()}"><p role="status">Загружаем условия смены…</p></section>`;
+      return;
+    }
     const digTarget = rules?.goal.targetDepth ?? 6;
     const moveDescription = theme.kind === "resource" && rules ? shiftMovesDescription(rules) : theme.workers;
     const goalText =
@@ -637,8 +654,8 @@ export function mountMatchThree() {
     </div>`);
     const heading = panel.querySelector<HTMLElement>("#m3-answer-title")!;
     heading.textContent = feedback.correct
-      ? `Верно! Ответ: ${feedback.correctAnswer}`
-      : `Верный ответ: ${feedback.correctAnswer}`;
+      ? `Верно! ${feedback.correctAnswer}`
+      : `Ответ: ${feedback.correctAnswer}`;
     panel.querySelector("[data-explanation]")!.textContent = feedback.explanation;
     heading.focus({ preventScroll: true });
   }
@@ -649,6 +666,7 @@ export function mountMatchThree() {
     else if (screen === "game") renderGame();
     else renderResult();
     root.querySelector(".m3-screen")?.insertAdjacentHTML("beforeend", overlay());
+    if (busy) lockControls();
   }
 
   function clearAnimation() {
@@ -902,11 +920,24 @@ export function mountMatchThree() {
     no_energy: "noEnergy",
   };
 
+  function lockControls() {
+    if (root.hidden) return;
+    root.querySelectorAll<HTMLButtonElement>("button:not([data-cell])").forEach(button => { button.disabled = true; });
+    const start = root.querySelector('[data-action="start"]');
+    if (start) start.textContent = "Загружаем смену…";
+    const moves = root.querySelector(".m3-brief .m3-move-card");
+    if (moves) {
+      moves.querySelector("strong")!.textContent = "…";
+      moves.querySelector("p")!.textContent = "Проверяем условия смены…";
+    }
+  }
+
   async function perform(operation: () => Promise<void>) {
     if (busy) return;
     busy = true;
     issue = undefined;
     root.setAttribute("aria-busy", "true");
+    lockControls();
     try {
       await operation();
     } catch (error) {
@@ -1292,6 +1323,8 @@ export function mountMatchThree() {
   });
   // Фиксированные состояния для визуальной проверки. В production ветка удаляется Vite.
   if (preview) {
+    publishWarehouse();
+    window.dispatchEvent(new CustomEvent("island:economy", { detail: { metrics: { happiness: 82 } } }));
     window.addEventListener("match3:preview", (event) => {
       const fixture = (event as CustomEvent<{
         theme: ShiftId; night: boolean; screen: Screen; modal?: Modal;
@@ -1330,7 +1363,7 @@ export function mountMatchThree() {
       swapping = undefined;
       boardPhase = undefined;
       if (fixture.theme !== "dig") {
-        warehouse = { ...warehouse, [resources[fixture.theme]]: { amount: fixture.stock ?? 120, limit: 200 } };
+        warehouse = { ...previewWarehouse, [resources[fixture.theme]]: { amount: fixture.stock ?? 120, limit: 200 } };
       }
       const reward = resultReward(fixture.won ? selectedTheme.goal : (fixture.collected ?? 0), selectedTheme);
       result = fixture.screen === "result" ? {
@@ -1346,8 +1379,7 @@ export function mountMatchThree() {
       root.scrollTop = 0;
     });
   }
-  publishWarehouse();
   render();
-  if (!preview) void perform(loadState);
+  if (!preview) initialLoad = perform(loadState).finally(() => { initialLoad = undefined; });
   return (id: ShiftId, buildingId?: string) => open(false, id, buildingId);
 }

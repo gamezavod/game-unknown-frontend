@@ -332,6 +332,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
     }${!state && busy ? '<p role="status">Загружаем поселение…</p>' : ""
     }${error && view !== "placement" ? `<p role="alert" class="settle-live-error">${esc(error)}</p>` : ""}</div>`;
     root.setAttribute("aria-busy", String(busy));
+    if (busy) root.querySelectorAll("button").forEach(button => { button.disabled = true; });
   }
 
   async function submit(command: SettlementCommand, current: SettlementState) {
@@ -387,7 +388,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
         serverRejected = true;
         await links.map.refresh();
       }
-      if (command && failure instanceof GameApiError && failure.status === 409 && failure.code !== "stale_world") {
+      if (command && failure instanceof GameApiError && failure.status === 409) {
         try { state = await islandApi.settlement(); } catch { /* Сохраняем сообщение о конфликте. */ }
       }
     } finally {

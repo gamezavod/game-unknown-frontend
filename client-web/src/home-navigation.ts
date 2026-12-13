@@ -14,9 +14,13 @@ export function mountHomeNavigation(openShift: (id: ShiftId, buildingId?: string
   const buttons = document.querySelectorAll<HTMLButtonElement>(".home-nav [data-home-tab]");
   const openSection = (section: string) => document.querySelector<HTMLButtonElement>(`[data-home-tab="${section}"]`)!.click();
   const onIsland = () => openSection("game");
+  const startShift = (id: ShiftId, buildingId?: string) => {
+    onIsland();
+    openShift(id, buildingId);
+  };
   const settlement = demoSections()
-    ? { ...mountSettlement(settlementRoot, { onIsland, openShift }), close: () => {} }
-    : mountLiveSettlement(settlementRoot, { onIsland, openShift, map });
+    ? { ...mountSettlement(settlementRoot, { onIsland, openShift: startShift }), close: () => {} }
+    : mountLiveSettlement(settlementRoot, { onIsland, openShift: startShift, map });
   const technology = mountTechnology(technologyRoot);
   const statistics = mountStatistics(statisticsRoot, openSection);
 
