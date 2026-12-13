@@ -3,6 +3,7 @@ import { escapeText } from "./island-api";
 import { syncBrowserTheme } from "./theme";
 import { penpotVectors } from "./penpot-vectors";
 import { match3Tile, renderMatch3Chip, renderMatch3Tile } from "./penpot-match3-tiles";
+import { readShift, writeShift } from "./match3-storage";
 import { movesLabel, shiftMovesDescription, workersLabel } from "./match3-copy";
 import { clearWetCells, drainageMoves, drainedTitle, islandCellCount, startWetProgress, type WetProgress } from "./drainage";
 import {
@@ -680,19 +681,15 @@ export function mountMatchThree() {
   function rememberRun(run?: LocalRun) {
     activeRun = run;
     if (!storageKey) return;
-    try {
-      if (run) sessionStorage.setItem(storageKey, JSON.stringify(run));
-      else sessionStorage.removeItem(storageKey);
-    } catch {
-      // Если хранилище недоступно, смена живёт до обновления вкладки.
-    }
+    writeShift(storageKey, run && JSON.stringify(run));
   }
 
   function readLocalRun(): LocalRun | undefined {
     if (!storageKey) return undefined;
     try {
-      const run = JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as LocalRun | null;
-      if (run && Object.hasOwn(matchThreeThemes, run.shiftId) && run.board.length === boardSize &&
+      const run = JSON.parse(readShift(storageKey) ?? "null") as LocalRun | null;
+      if (run && typeof run.runId === "string" && run.goal && Number.isInteger(run.movesLeft) &&
+          Object.hasOwn(matchThreeThemes, run.shiftId) && run.board.length === boardSize &&
           run.board.every((row) => row.length === boardSize && row.every((chip) => matchThreeThemes[run.shiftId].chips.includes(chip)))) {
         return run;
       }
@@ -848,7 +845,7 @@ export function mountMatchThree() {
     const key = "match3:run:" + state.playerId;
     const currentRun = key === storageKey ? activeRun : undefined;
     storageKey = key;
-    const local = currentRun ?? readLocalRun();
+    const local = readLocalRun() ?? currentRun;
     serverSavedAt = state.serverSavedAt;
     warehouse = state.warehouse;
     serverShifts = state.shifts;
@@ -863,7 +860,8 @@ export function mountMatchThree() {
     publishWarehouse();
 
     const serverRun = state.activeRun;
-    const useLocal = local && (local.pending || local.pendingPause || (serverRun
+    const finished = local && state.lastResult?.runId.replaceAll("-", "") === local.runId.replaceAll("-", "");
+    const useLocal = local && !finished && (local.pending || local.pendingPause || (serverRun
       ? serverRun.runId === local.runId && serverRun.revision === local.legacyRevision
       : local.legacyRevision === undefined && (local.shiftId !== "dig" ||
         (local.excavationSiteId === excavationSiteId && local.digStartDepth === savedDigDepth))));
@@ -889,7 +887,7 @@ export function mountMatchThree() {
       };
       rememberRun(run);
       showRun(run);
-    } else if (next === "hub" && state.lastResult && isOpenResult(state.lastResult.runId)) {
+    } else if (next === "hub" && state.lastResult && ((finished && local.pending) || isOpenResult(state.lastResult.runId))) {
       showResult({ ...state.lastResult, warehouse, serverSavedAt }, true);
     } else {
       rememberRun();
