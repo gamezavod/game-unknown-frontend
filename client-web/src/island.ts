@@ -2,7 +2,7 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { axialToWorld, hexDirections } from "./hex";
 import { createFloodOverlay } from "./flood-overlay";
-import { makeStructure } from "./structure-models";
+import { fitStructure, makeStructure } from "./structure-models";
 import { canSelectCell } from "./selection";
 import { forestLayout, mountainLayout } from "./scenery";
 import { isWaterTerrain, mapBounds, type Cell, type Building, type StructureType } from "./map-data";
@@ -80,15 +80,7 @@ export async function createIsland(cells: Cell[]) {
     const path = structureModels[type];
     const model = path ? models.get(path)!.clone(true) : makeStructure(type);
     if (!model) continue;
-    const bounds = new T.Box3().setFromObject(model);
-    const size = bounds.getSize(new T.Vector3());
-    const center = bounds.getCenter(new T.Vector3());
-    const factor = Math.min(1.82 / Math.max(size.x, size.z), 2.65 / size.y);
-    const group = new T.Group();
-    group.scale.setScalar(factor);
-    model.position.sub(new T.Vector3(center.x, bounds.min.y, center.z));
-    group.add(model);
-    structures.set(type, group);
+    structures.set(type, fitStructure(model, HEX_RADIUS));
   }
   const scale = HEX_RADIUS / (2 / Math.sqrt(3));
   const settlement = cells
