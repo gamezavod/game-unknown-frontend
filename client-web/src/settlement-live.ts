@@ -3,7 +3,8 @@ import type { Applicant, Resources, SettlementCommand, SettlementState } from ".
 import { GameApiError } from "./game-api";
 import type { Axial } from "./hex";
 import { terrainNames, type Cell } from "./map-data";
-import { matchThreeThemes, type ShiftId } from "./match3";
+import type { ShiftId } from "./match3";
+import { movesLabel } from "./match3-copy";
 import { placementIssue } from "./selection";
 import { renderSettlementBlock, type SettlementLayoutBlock as Block } from "./settlement";
 import { settlementScreens, type SettlementScreen } from "./settlement-screens";
@@ -59,6 +60,27 @@ function condition(title: string, detail: string, warning = false, go?: string):
   return { type: "condition", text: [title, detail], gap: 8, tone: warning ? "warning" : undefined, go };
 }
 
+function shiftLength(item: SettlementState["buildings"][number]) {
+  const count = item.shiftMoves;
+  if (!item.workers) return condition("Ходов за смену", "Нужны работники", true);
+  return condition("Длина смены", count == null ? "Узнаешь перед стартом" : `${count} ${movesLabel(count)}`);
+}
+
+export function stageGoals(data: Pick<SettlementState, "metrics" | "nextPopulation" | "nextHappiness" | "nextPollution">) {
+  const { metrics, nextPopulation, nextHappiness, nextPollution } = data;
+  const missing: string[] = [];
+  if (nextPopulation != null && metrics.population < nextPopulation) {
+    const count = nextPopulation - metrics.population;
+    const form = new Intl.PluralRules("ru").select(count);
+    missing.push(`ещё ${count} ${form === "one" ? "житель" : form === "few" ? "жителя" : "жителей"}`);
+  }
+  if (nextHappiness != null && metrics.happiness < nextHappiness)
+    missing.push(`счастье от ${nextHappiness}`);
+  if (nextPollution != null && metrics.pollution > nextPollution)
+    missing.push(`загрязнение до ${nextPollution}`);
+  return missing;
+}
+
 function card(title: string, detail: string, height = 93): Block {
   return { type: "info", text: [title, detail], gap: 12, height, nightHeight: 76 };
 }
@@ -112,6 +134,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
     const nextPopulation = data.nextPopulation ?? population;
     const nextStage = stageNames[stage + 1];
     const availableHousing = Math.max(0, data.housing - population);
+    const goals = stageGoals(data);
     const stock = (id: keyof typeof resources) => `${data.warehouse[id].amount} / ${data.warehouse[id].limit}`;
     const summaryTitle: Block = { type: "heading", text: ["Поселение", stages[data.stage]] };
     const tabs: Block = { type: "tabs", text: ["Жители", "Постройки"], gap: 12, nightHeight: 41, tabActions: ["residents", "buildings"] };
@@ -135,7 +158,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
             String(population), `/ ${data.housing} жителей`, `Свободно работников: ${data.freeWorkers}`,
             nextStage ? `${stages[data.stage]} → ${nextStage}` : stages[data.stage],
             `${population} / ${nextPopulation}`,
-            nextStage ? `До следующей ступени осталось жителей: ${Math.max(0, nextPopulation - population)}` : "Достигнута последняя ступень",
+            nextStage ? `До следующей ступени: ${goals.join(", ")}` : "Достигнута последняя ступень",
           ] },
           { type: "section", text: ["Заявки", String(pending.length)], gap: 14 },
           ...(pending.length ? pending.map(applicantRow) : [{ ...card("Заявок пока нет", "Продолжай развивать остров."), gap: 8 }]),
@@ -153,8 +176,12 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
           { type: "roadmap", text: steps, gap: 12, activeStep: steps[stage * 3] },
           nextStage ? { type: "next", text: [
             `Следующая ступень · ${nextStage}`, "Население", `${population} / ${nextPopulation}`,
-            `Свободных мест в домах: ${availableHousing}.\nПострой дом, чтобы принять новых жителей.`, "Построить дом",
-          ], gap: 12, go: "plan:home" } : card("Достигнута последняя ступень", `${population} жителей`),
+            [
+              data.nextHappiness != null && `Счастье от ${data.nextHappiness}, сейчас ${data.metrics.happiness}.`,
+              data.nextPollution != null && `Загрязнение до ${data.nextPollution}, сейчас ${data.metrics.pollution}.`,
+              population < nextPopulation && `Свободных мест в домах: ${availableHousing}.`,
+            ].filter(Boolean).join(" "), "Построить дом",
+          ], gap: 12, go: data.housing < nextPopulation ? "plan:home" : undefined } : card("Достигнута последняя ступень", `${population} жителей`),
         ];
       }
       case "buildings":
@@ -228,7 +255,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
           { type: "switch", text: ["Принимать жителей", item.moveIn ? "Заселение разрешено" : "Заселение приостановлено"], gap: 12, checked: item.moveIn, go: "moveIn" },
           condition("Питание жителей", data.warehouse.food.amount ? "Еда есть" : "Еды нет"),
           condition("Водоснабжение", `${data.waterSupply} мест`),
-          card("Заселение", "Жители приезжают, когда есть свободные места, еда и вода."),
+          card("Заселение", "Нужны еда, свободное место и счастье от 45. С десяти жителей нужна и вода."),
         );
         if (item.maxWorkers) controls.push(
           { type: "workers", text: [`${item.workers} / ${item.maxWorkers}`, `Свободно работников: ${data.freeWorkers}`],
@@ -236,7 +263,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
           condition("Работников в здании", `${item.workers} / ${item.maxWorkers}`),
         );
         if (item.shiftId) controls.push(
-          condition("Базовая длина смены", `${matchThreeThemes[item.shiftId].moves} ходов`),
+          shiftLength(item),
           item.workers ? card(art.purpose, "Добывай ресурсы для острова в рабочей смене.")
             : card("Нужны работники", "Назначь хотя бы одного жителя, чтобы открыть смену."),
         );
@@ -305,7 +332,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
         const back = "building:" + item.id;
         return [heading("Рабочая смена", back),
           { type: "profile", text: [art.avatar, item.name, "Вход в «3 в ряд»", summary(item)], gap: 12 },
-          condition("Базовая длина смены", `${matchThreeThemes[item.shiftId].moves} ходов`),
+          shiftLength(item),
           card(art.purpose, "Собирай ресурсы в «3 в ряд». Добыча останется у тебя, даже если цель смены не выполнена.", 110),
           spacer, button("Начать смену", "shift", "primary", false, 10), button("Назад к постройке", back),
         ];

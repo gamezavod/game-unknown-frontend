@@ -29,6 +29,7 @@ export interface BuildingState {
   workers: number;
   maxWorkers: number;
   shiftId: ShiftId | null;
+  shiftMoves: number | null;
 }
 
 export type Resources = Partial<Record<ResourceId, number>>;
@@ -57,6 +58,8 @@ export interface SettlementState extends Versioned {
   waterSupply: number;
   stage: "camp" | "village" | "settlement" | "city" | "ecoCity";
   nextPopulation: number | null;
+  nextHappiness: number | null;
+  nextPollution: number | null;
   buildings: BuildingState[];
   catalog: Plan[];
   applicants: Applicant[];

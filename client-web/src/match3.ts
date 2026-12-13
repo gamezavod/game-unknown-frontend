@@ -68,7 +68,7 @@ export const matchThreeThemes: Record<ShiftId, MatchThreeTheme> = {
   farm: {
     id: "farm", title: "Ферма", subtitle: "Собираем урожай", resourceName: "еды", resourcePlural: "колосьев", resourceAccusative: "еду",
     mainChip: "wheat", mainChipName: "Колосья", chips: ["wheat", "carrot", "apple", "sunflower", "pumpkin"], goal: 30, bonus: planBonus, moves: 22,
-    workers: "2 работника: 20 базовых ходов. Вода рядом и счастье дают еще 2.", contextEmoji: "💧", contextText: "Счастье +2 хода · вода рядом",
+    workers: "2 работника: 20 базовых ходов. Счастье даёт ещё 2.", contextEmoji: "🌾", contextText: "Собирай колосья",
     fieldNote: "Колосья дают еду. У воды они выпадают чаще.", icon: "wheat", kind: "resource",
   },
   quarry: {
@@ -86,7 +86,7 @@ export const matchThreeThemes: Record<ShiftId, MatchThreeTheme> = {
   dig: {
     id: "dig", title: "Раскопки", subtitle: "Ищем древнюю находку", resourceName: "глубины", resourcePlural: "ходов расчистки", resourceAccusative: "глубину",
     mainChip: "rock", mainChipName: "Амфора", chips: ["rock", "brick", "sprout", "autumn"], goal: 1, bonus: planBonus, moves: 20,
-    workers: "Провизия уже внесена. Глубина сохранится, если закончить смену.", contextEmoji: "🧭", contextText: "Провизия уже внесена",
+    workers: "Раскопки не требуют еды. Если ходов не хватит, глубина сохранится.", contextEmoji: "🧭", contextText: "Раскопки не требуют еды",
     fieldNote: "Расчисти путь: амфора должна дойти до низа.", icon: "pot", kind: "dig",
   },
 };

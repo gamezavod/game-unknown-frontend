@@ -26,6 +26,7 @@ export interface ShiftView {
     base: number;
     forest: number;
     happiness: number;
+    agronomist?: number;
   };
   charges: number;
   assignedWorkers: number;
