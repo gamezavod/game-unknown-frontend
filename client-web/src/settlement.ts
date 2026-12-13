@@ -18,7 +18,6 @@ const artRoot = `${import.meta.env.BASE_URL}ui/penpot-settlement`;
 const placementScreens = new Set<SettlementScreen>(["Placement", "InvalidPlacement", "PlaceWarehouse", "Move"]);
 const resourceIds = ["wood", "food", "stone", "iron"] as const;
 const resourceNames: Record<ResourceId, string> = { wood: "Дерево", food: "Еда", stone: "Камень", iron: "Железо" };
-const buildingPortraits: Record<string, string> = { Л: "sawmill", Д: "house", Ф: "farm", В: "pump", Р: "residence", С: "store" };
 
 function icon(name: string) {
   return `<span class="settle-icon" style="--icon: url('${artRoot}/${name}.svg')" aria-hidden="true"></span>`;
@@ -28,9 +27,9 @@ function portrait(name: string, size: number) {
   return `<img class="settle-portrait" src="${artRoot}/${name}.png" width="${size}" height="${size}" alt="">`;
 }
 
-function buildingPortrait(letter: string) {
-  const file = `${artRoot}/avatar-${buildingPortraits[letter]}`;
-  return `<span class="settle-building-portrait" style="--avatar: url('${file}-day.png'); --night-avatar: url('${file}-night.png')" aria-hidden="true"></span>`;
+function buildingPortrait(name: string) {
+  const initial = name.trim().charAt(0).toUpperCase();
+  return `<span class="settle-letter" aria-hidden="true">${escapeText(initial)}</span>`;
 }
 
 function progress(value: string, label: string) {
@@ -83,8 +82,8 @@ function blockContent(block: SettlementLayoutBlock, screen: SettlementScreen) {
       return `<span class="settle-building-symbol">${icon(block.icon!)}</span>
         <span class="settle-row-copy"><strong>${title}</strong><small class="${warning.trim()}">${subtitle}</small></span>${icon("chevron-right")}`;
     case "profile": {
-      const [name, role, status] = block.icon ? text : text.slice(1);
-      const avatar = block.icon ? portrait(block.icon, 60) : buildingPortrait(title);
+      const [name, role, status] = text;
+      const avatar = block.icon ? portrait(block.icon, 60) : buildingPortrait(block.text?.[0] ?? "");
       return `${avatar}<div class="settle-profile-copy"><h2>${name}</h2><p>${role}</p><span class="settle-status${warning}">${status}</span></div>`;
     }
     case "roadmap":

@@ -1,5 +1,13 @@
 import { expect, test } from "vitest";
 import { stageGoals } from "./settlement-live";
+import { renderSettlementBlock } from "./settlement";
+
+test.each(["Ратуша", "Дом № 2", "Парк", "Каменоломня", "Склад"])("буква здания берётся из названия «%s»", name => {
+  const html = renderSettlementBlock({ type: "profile", text: [name, "Описание", "Статус"] }, "Buildings");
+  expect(html).toContain(`class="settle-letter" aria-hidden="true">${name[0]}</span>`);
+  expect(html).toContain(`<h2>${name}</h2>`);
+  expect(html).not.toContain(".png");
+});
 
 const city = {
   nextPopulation: 50, nextHappiness: 55, nextPollution: 60,

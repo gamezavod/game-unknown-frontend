@@ -21,6 +21,7 @@
 .settlement-open, #forest-dialog {
   --settle-bg: #f1f5ef;
   --settle-portrait: #e2f0ce;
+  --settle-initial: #27865c;
   --settle-map-ink: #27865c;
   --settle-primary-text: #fff;
   --settle-warning: #8a5a18;
@@ -32,6 +33,7 @@
 .settlement-open.night, .night #forest-dialog {
   --settle-bg: #0d202b;
   --settle-portrait: #294e44;
+  --settle-initial: #bce989;
   --settle-map-ink: #abf1cc;
   --settle-primary-text: #102b3c;
   --settle-warning: #e8bf8d;
@@ -167,13 +169,18 @@
   color: var(--accent);
 }
 .settle-portrait { flex: none; border-radius: 50%; background: var(--settle-portrait); object-fit: cover; }
-.settle-building-portrait {
-  flex: none;
-  width: 60px;
+.settle-letter {
+  display: grid;
+  place-items: center;
+  flex: 0 0 60px;
   height: 60px;
-  background: var(--avatar) center / contain no-repeat;
+  border-radius: 50%;
+  background: var(--settle-portrait);
+  color: var(--settle-initial);
+  font-size: 18px;
+  line-height: 1;
+  font-weight: 700;
 }
-.night .settle-building-portrait { background-image: var(--night-avatar); }
 .settlement .settle-profile { min-height: 96px; gap: 14px; padding: 16px; }
 .settle-profile-copy { display: grid; gap: 5px; }
 .settle-profile-copy .settle-status { font-size: 11px; line-height: 14px; }

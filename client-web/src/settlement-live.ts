@@ -35,15 +35,23 @@ const people = {
   agronomist: { portrait: "nika", role: "Агроном", dative: "Нике" },
   architect: { portrait: "lina", role: "Архитектор", dative: "Лине" },
 };
-const buildings: Record<string, { icon: string; avatar: string; purpose: string }> = {
-  townHall: { icon: "cottage", avatar: "Д", purpose: "Развитие острова" },
-  home: { icon: "cottage", avatar: "Д", purpose: "Жильё для жителей" },
-  residence: { icon: "cottage", avatar: "Р", purpose: "Жильё для особого жителя" },
-  warehouse: { icon: "warehouse", avatar: "С", purpose: "Хранение ресурсов" },
-  lumbermill: { icon: "forest", avatar: "Л", purpose: "Добыча дерева" },
-  farm: { icon: "grass", avatar: "Ф", purpose: "Выращивание урожая" },
-  waterworks: { icon: "water-drop", avatar: "В", purpose: "Водоснабжение домов" },
-  park: { icon: "forest", avatar: "Л", purpose: "Отдых жителей" },
+const buildings: Record<string, { icon: string; purpose: string }> = {
+  townHall: { icon: "cottage", purpose: "Развитие острова" },
+  home: { icon: "cottage", purpose: "Жильё для жителей" },
+  residence: { icon: "cottage", purpose: "Жильё для особого жителя" },
+  warehouse: { icon: "warehouse", purpose: "Хранение ресурсов" },
+  lumbermill: { icon: "forest", purpose: "Добыча дерева" },
+  farm: { icon: "grass", purpose: "Выращивание урожая" },
+  quarry: { icon: "warehouse", purpose: "Добыча камня" },
+  mine: { icon: "warehouse", purpose: "Добыча железа" },
+  wind: { icon: "grass", purpose: "Энергия ветра" },
+  solar: { icon: "grass", purpose: "Выработка энергии днём" },
+  coal: { icon: "warehouse", purpose: "Выработка энергии из угля" },
+  battery: { icon: "warehouse", purpose: "Хранение энергии" },
+  hydro: { icon: "water-drop", purpose: "Энергия реки" },
+  recycling: { icon: "forest", purpose: "Снижение загрязнения" },
+  waterworks: { icon: "water-drop", purpose: "Водоснабжение домов" },
+  park: { icon: "forest", purpose: "Отдых жителей" },
 };
 const buildingArt = (type: string) => buildings[type] ?? buildings.townHall;
 
@@ -249,7 +257,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
         const art = buildingArt(item.buildingType);
         const controls: Block[] = [
           heading(item.name, "buildings"),
-          { type: "profile", text: [art.avatar, item.name, art.purpose, summary(item)], gap: 12 },
+          { type: "profile", text: [item.name, art.purpose, summary(item)], gap: 12 },
         ];
         if (item.housing) controls.push(
           { type: "switch", text: ["Принимать жителей", item.moveIn ? "Заселение разрешено" : "Заселение приостановлено"], gap: 12, checked: item.moveIn, go: "moveIn" },
@@ -286,7 +294,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
         const affordable = costs.every(({ amount, stored }) => stored >= amount);
         const status = item.reason ? reasons[item.reason] ?? "Пока недоступно" : affordable ? "Материалов хватает" : "Не хватает материалов";
         return [heading(item.name, "catalog"),
-          { type: "profile", text: [art.avatar, item.name, "Новая постройка", status], gap: 12, tone: item.reason || !affordable ? "warning" : undefined },
+          { type: "profile", text: [item.name, "Новая постройка", status], gap: 12, tone: item.reason || !affordable ? "warning" : undefined },
           card("Польза для острова", art.purpose),
           ...costs.map(({ id, amount, stored }) => condition(resources[id], `${amount} / ${stored}`, amount > stored)),
           ...(affordable ? [] : [notice("Не хватает материалов", "Пополнить запасы можно в рабочих сменах.", "lock")]),
@@ -331,7 +339,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
         const art = buildingArt(item.buildingType);
         const back = "building:" + item.id;
         return [heading("Рабочая смена", back),
-          { type: "profile", text: [art.avatar, item.name, "Вход в «3 в ряд»", summary(item)], gap: 12 },
+          { type: "profile", text: [item.name, "Вход в «3 в ряд»", summary(item)], gap: 12 },
           shiftLength(item),
           card(art.purpose, "Собирай ресурсы в «3 в ряд». Добыча останется у тебя, даже если цель смены не выполнена.", 110),
           spacer, button("Начать смену", "shift", "primary", false, 10), button("Назад к постройке", back),
