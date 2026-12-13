@@ -5,11 +5,13 @@ export function syncBrowserTheme() {
     || document.body.classList.contains("home-section-open");
   const inRating = document.body.classList.contains("statistics-open")
     && document.querySelector("#statistics")?.getAttribute("data-view") === "rating";
+  // У верхней кромки карты виден туман после цветокоррекции WebGL.
+  const fogColor = night ? "#8fa5b1" : "#d4dbd8";
   const color = inRating
     ? night ? "#163b50" : "#80c8c9"
     : inSection
     ? night ? "#0d202b" : "#f1f5ef"
-    : night ? "#102a40" : "#b8d2ce";
+    : fogColor;
   const scheme = night ? "dark" : "light";
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", color);
   document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')?.setAttribute("content", scheme);
@@ -18,7 +20,33 @@ export function syncBrowserTheme() {
   document.documentElement.style.colorScheme = scheme;
 }
 
+function mountStatusBar() {
+  const edge = document.getElementById("app-status-bar");
+  if (!edge) return;
+  // При запуске с домашнего экрана iOS может не сообщать display-mode.
+  const ios = navigator as Navigator & { standalone?: boolean };
+  const installed = window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)");
+  let frame = 0;
+  const syncAppMode = () => {
+    cancelAnimationFrame(frame);
+    const iosApp = ios.standalone === true || (installed.matches && CSS.supports("-webkit-touch-callout", "none"));
+    document.documentElement.classList.toggle("ios-web-app", iosApp);
+    if (!iosApp || document.hidden) return;
+    // При запуске и возврате из фона WebKit иногда пропускает уже закреплённый
+    // элемент. Подводим к краю только невидимый слой после первого кадра.
+    edge.classList.add("refresh-edge");
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => edge.classList.remove("refresh-edge"));
+    });
+  };
+  syncAppMode();
+  installed.addEventListener("change", syncAppMode);
+  document.addEventListener("visibilitychange", syncAppMode);
+  window.addEventListener("pageshow", syncAppMode);
+}
+
 export function mountSystemTheme() {
+  mountStatusBar();
   const preference = window.matchMedia("(prefers-color-scheme: dark)");
   const apply = () => {
     document.body.classList.toggle("night", preference.matches);

@@ -6,8 +6,7 @@
   font-family: "Segoe UI", Arial, sans-serif;
   color: #314332;
   color-scheme: light;
-  /* iOS 26 paints the status-bar safe area from the document background. */
-  background: #b8d2ce;
+  background: #d4dbd8;
   font-synthesis: none;
 }
 * {
@@ -15,10 +14,31 @@
 }
 body {
   position: relative;
+  background-color: inherit;
   height: 100%;
   height: 100dvh;
   margin: 0;
   overflow: hidden;
+}
+@media (prefers-color-scheme: dark) {
+  :root { background-color: #8fa5b1; }
+}
+#app-status-bar { display: none; }
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  /* WebKit берёт цвет системной строки из фона фиксированного элемента.
+     Внутри него нет текста, поэтому поверх игры ничего не рисуется. */
+  .ios-web-app #app-status-bar {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    height: 44px;
+    z-index: 2147483647;
+    pointer-events: none;
+    background-color: inherit;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  .ios-web-app #app-status-bar.refresh-edge { top: 6px; }
 }
 body.match3-open { background: #f1f5ef; }
 /* Do not leave the canvas or the Home HUD in the iOS compositor behind a shift. */
