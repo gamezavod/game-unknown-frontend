@@ -1,4 +1,4 @@
-import { floodDemo, gameRequest, openWorld } from "./game-api";
+import { floodDemo, gameRequest, GameApiError, openWorld } from "./game-api";
 import { hexKey, type Axial } from "./hex";
 import { isWaterTerrain, parseCells, type Cell } from "./map-data";
 
@@ -20,6 +20,20 @@ export interface IslandSnapshot {
   fogPreview?: Cell[];
   generatorVersion?: number;
   floodedCells?: Cell[];
+}
+
+export type ForestAction = "plantForest" | "chopForest";
+
+export function forestAction(cell?: Cell): ForestAction | undefined {
+  if (!cell || cell.state !== "visible" || cell.flooded || cell.building || cell.sapling) return;
+  if (cell.type === "grass") return "plantForest";
+  if (cell.type === "forest") return "chopForest";
+}
+
+export function canChangeForest(snapshot: IslandSnapshot, position: Axial, type: ForestAction) {
+  const sameCell = (p: Axial) => hexKey(p) === hexKey(position);
+  return !snapshot.saplings.some(sameCell) && !snapshot.floodedCells?.some(sameCell)
+    && forestAction(snapshot.cells.find(sameCell)) === type;
 }
 
 function readWorld(response: StoredWorld): IslandSnapshot {
@@ -83,5 +97,21 @@ export const worldApi = {
   },
   async load() {
     return readWorld(await gameRequest<StoredWorld>("/game/progress"));
+  },
+  async changeForest(snapshot: IslandSnapshot, position: Axial, type: ForestAction) {
+    const send = async (world: IslandSnapshot) => readWorld(await gameRequest<StoredWorld>("/game/actions", {
+      expectedServerSavedAt: world.serverSavedAt,
+      action: { type, position: { q: position.q, r: position.r } },
+    }));
+    if (!canChangeForest(snapshot, position, type)) return { world: snapshot, changed: false };
+    try {
+      return { world: await send(snapshot), changed: true };
+    } catch (error) {
+      if (!(error instanceof GameApiError) || error.code !== "stale_world") throw error;
+      // Экономика тоже меняет версию. Не применяем старое решение к другой местности.
+      const latest = error.currentWorld ? readWorld(error.currentWorld as StoredWorld) : await worldApi.load();
+      if (!canChangeForest(latest, position, type)) return { world: latest, changed: false };
+      return { world: await send(latest), changed: true };
+    }
   },
 };

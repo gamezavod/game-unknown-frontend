@@ -18,7 +18,7 @@
   pointer-events: none;
 }
 
-.settlement-open {
+.settlement-open, #forest-dialog {
   --settle-bg: #f1f5ef;
   --settle-portrait: #e2f0ce;
   --settle-map-ink: #27865c;
@@ -29,7 +29,7 @@
   --settle-scrim: rgb(22 77 67 / 46%);
   --settle-switch-thumb: #fff;
 }
-.settlement-open.night {
+.settlement-open.night, .night #forest-dialog {
   --settle-bg: #0d202b;
   --settle-portrait: #294e44;
   --settle-map-ink: #abf1cc;
@@ -305,6 +305,8 @@
 .settle-sheet-handle { width: 36px; height: 5px; margin: 0 auto 12px; border-radius: 3px; background: var(--muted); opacity: .5; }
 .settle-sheet p { min-height: 51px; margin-top: 12px; margin-bottom: 20px; }
 .settle-sheet .settle-action + .settle-action { margin-top: 12px; }
+#forest-dialog { min-height: 0; }
+#forest-dialog button:disabled { opacity: .55; cursor: wait; }
 .settle-worker-dialog { width: min(370px, calc(100% - 32px)); border-radius: 28px; }
 .settle-worker-dialog img { display: block; margin-bottom: 12px; }
 .settle-worker-dialog p { margin: 12px 0; }

@@ -5,6 +5,7 @@ export class GameApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly retryable: boolean,
+    readonly currentWorld?: unknown,
   ) {
     super(code);
   }
@@ -64,7 +65,8 @@ export async function gameRequest<T>(path: string, body?: object, key?: string):
     }
     const code = typeof error?.code === "string" ? error.code
       : response.status === 409 && Number.isFinite(error?.current?.serverSavedAt) ? "stale_world" : "api_error";
-    throw new GameApiError(response.status, code, response.status >= 500 || response.status === 408 || response.status === 429);
+    throw new GameApiError(response.status, code, response.status >= 500 || response.status === 408 || response.status === 429,
+      code === "stale_world" ? error?.current : undefined);
   }
   try {
     return await response.json() as T;
