@@ -591,8 +591,7 @@ select {
 .m3-header p,
 .m3-screen small,
 .m3-screen .m3-lead,
-.m3-note,
-.m3-field-note {
+.m3-note {
   color: #60776f;
   font: 500 12px/1.2 "Inter Tight Variable", Inter, "Segoe UI", Arial, sans-serif;
 }
@@ -712,14 +711,15 @@ select {
 .m3-chip.is-swapping,
 .m3-chip.is-returning { position: relative; z-index: 2; will-change: transform; }
 .m3-chip.is-swapping { animation: m3-swap 180ms cubic-bezier(.2,.8,.2,1) both; }
-.m3-chip.is-returning { animation: m3-swap 160ms cubic-bezier(.55,0,.8,.4) both; }
+.m3-chip.is-returning { animation: m3-return 160ms cubic-bezier(.55,0,.8,.4) both; }
 .m3-chip.is-clearing { animation: m3-clear 180ms cubic-bezier(.2,.7,.35,1) forwards; }
 .m3-chip.is-dropping { animation: m3-drop 240ms cubic-bezier(.18,.78,.24,1) both; animation-delay: var(--drop-delay, 0ms); }
 @keyframes m3-hint { from { transform: scale(0.94); } to { transform: scale(1.03); } }
 @keyframes m3-invalid { 0%,100% { transform: translateX(0); } 30% { transform: translateX(-7px); } 70% { transform: translateX(7px); } }
+@keyframes m3-return { to { transform: translate(var(--swap-x), var(--swap-y)); } }
 @keyframes m3-swap { to { transform: translate(var(--swap-x), var(--swap-y)); } }
 @keyframes m3-clear { 35% { transform: scale(1.1); filter: brightness(1.18); } to { transform: scale(.12) rotate(10deg); opacity: 0; } }
-@keyframes m3-drop { from { opacity: 0; transform: translateY(-34px) scale(.86); } 70% { opacity: 1; transform: translateY(3px) scale(1.025); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes m3-drop { from { opacity: .65; transform: translateY(-18px) scale(.94); } 70% { opacity: 1; transform: translateY(3px) scale(1.025); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .m3-modal-backdrop { position: fixed; z-index: 2; inset: 0; display: grid; align-items: end; padding: 18px; background: #163e3699; }
 .m3-modal { width: min(100%, 370px); margin: 0 auto; padding: 23px 20px max(20px, env(safe-area-inset-bottom)); border-radius: 23px; background: #f8faf3; text-align: left; box-shadow: 0 -8px 30px #112b2422; }
 .m3-modal h2 { margin-top: 0; color: #183d33; font: 700 19px/1.2 "Inter Tight Variable", Inter, sans-serif; }

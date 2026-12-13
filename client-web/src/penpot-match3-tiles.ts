@@ -42,7 +42,11 @@ export function renderMatch3Chip(shift: ShiftId, chip: ChipId | "pot", className
   return renderMatch3Tile(match3Tile(shift, chip).file, className);
 }
 
-export function renderMatch3Tile(file: string, className: string) {
+function renderMatch3Tile(file: string, className: string) {
+  return `<span class="m3-art m3-tile-art ${className}" aria-hidden="true" style="${match3TileStyle(file)}"></span>`;
+}
+
+export function match3TileStyle(file: string) {
   const base = `${import.meta.env.BASE_URL}ui/penpot-match3`;
-  return `<span class="m3-art m3-tile-art ${className}" aria-hidden="true" style="--tile-day:url('${base}/day/${file}.webp');--tile-night:url('${base}/night/${file}.webp')"></span>`;
+  return `--tile-day:url('${base}/day/${file}.webp');--tile-night:url('${base}/night/${file}.webp')`;
 }
