@@ -1,4 +1,4 @@
-import { floodDemo, gameRequest, withGuestWorld } from "./game-api";
+import { floodDemo, gameRequest, openWorld } from "./game-api";
 import { hexKey, type Axial } from "./hex";
 import { isWaterTerrain, parseCells, type Cell } from "./map-data";
 
@@ -66,14 +66,15 @@ export function renderCells(snapshot: IslandSnapshot): Cell[] {
 }
 
 export const worldApi = {
-  load() {
-    return withGuestWorld(async () => {
-      const world = readWorld(await gameRequest<StoredWorld>("/game/progress"));
-      if (import.meta.env.DEV && floodDemo && world.generatorVersion === 1 && !world.fogPreview?.length) {
-        const { floodDemoFogPreview } = await import("./flood-demo");
-        world.fogPreview = floodDemoFogPreview(world.cells);
-      }
-      return world;
-    });
+  async open() {
+    const world = readWorld(await openWorld<StoredWorld>());
+    if (import.meta.env.DEV && floodDemo && world.generatorVersion === 1 && !world.fogPreview?.length) {
+      const { floodDemoFogPreview } = await import("./flood-demo");
+      world.fogPreview = floodDemoFogPreview(world.cells);
+    }
+    return world;
+  },
+  async load() {
+    return readWorld(await gameRequest<StoredWorld>("/game/progress"));
   },
 };

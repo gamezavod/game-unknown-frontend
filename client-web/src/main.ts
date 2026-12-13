@@ -1,4 +1,5 @@
 import { renderArt } from "./ui-art";
+import { watchAccount } from "./game-account";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createIsland, HEX_RADIUS } from "./island";
@@ -83,19 +84,20 @@ function updateFloodHud(count: number) {
 
 async function start() {
   mountSystemTheme();
+  if (!watchAccount()) return;
   mountHomeHud();
-  const openShift = mountMatchThree();
   const preview = import.meta.env.DEV && new URLSearchParams(location.search).has("match3-preview");
   let snapshot: IslandSnapshot | undefined;
   if (!preview) {
     try {
-      snapshot = await worldApi.load();
+      snapshot = await worldApi.open();
     } catch (error) {
       console.error(error);
       showError("Не удалось загрузить остров с сервера. Проверьте соединение и обновите страницу.");
       return;
     }
   }
+  const openShift = mountMatchThree();
   let cells = snapshot ? renderCells(snapshot) : await demoMapSource.load();
   updateFloodHud(snapshot?.floodedCells?.length ?? 0);
   if (!snapshot) {

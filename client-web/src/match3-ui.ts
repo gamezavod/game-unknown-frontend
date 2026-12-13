@@ -115,7 +115,7 @@ function stockCard(theme: MatchThreeTheme, label: string, amount: number, limit:
 }
 
 function shiftControl(name: "pause" | "hint" | "lightning") {
-  return `<span class="m3-shift-control" style="--icon: url('/ui/penpot-match3/${name}.svg')" aria-hidden="true"></span>`;
+  return `<span class="m3-shift-control" style="--icon: url('${import.meta.env.BASE_URL}ui/penpot-match3/${name}.svg')" aria-hidden="true"></span>`;
 }
 
 function positionKey(position: Position) {

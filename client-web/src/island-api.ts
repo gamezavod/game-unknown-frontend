@@ -1,4 +1,4 @@
-import { gameRequest, newGameId, withGuestWorld } from "./game-api";
+import { gameRequest, newGameId } from "./game-api";
 import type { Axial } from "./hex";
 import type { Terrain } from "./map-data";
 import type { ShiftId } from "./match3";
@@ -142,10 +142,10 @@ export function islandError(error: unknown) {
 }
 
 export const islandApi = {
-  settlement: () => withGuestWorld(() => gameRequest<SettlementState>("/game/settlement/state")),
+  settlement: () => gameRequest<SettlementState>("/game/settlement/state"),
   settlementAction: (expectedServerSavedAt: number, action: SettlementCommand) =>
     gameRequest<SettlementState>("/game/settlement/actions", { expectedServerSavedAt, action }, newGameId()),
-  technologies: () => withGuestWorld(() => gameRequest<TechnologiesState>("/game/technologies/state")),
+  technologies: () => gameRequest<TechnologiesState>("/game/technologies/state"),
   start: (id: TechnologyId, expectedServerSavedAt: number) =>
     gameRequest<TechnologiesState>("/game/technologies/" + id + "/start", { expectedServerSavedAt }, newGameId()),
   question: (id: TechnologyId) =>
@@ -153,6 +153,6 @@ export const islandApi = {
   answer: (id: TechnologyId, expectedServerSavedAt: number, questionId: string, answerNumber: number) =>
     gameRequest<ResearchAnswer>("/game/technologies/" + id + "/question",
       { expectedServerSavedAt, questionId, answerNumber }, newGameId()),
-  statistics: () => withGuestWorld(() => gameRequest<StatisticsState>("/game/statistics")),
+  statistics: () => gameRequest<StatisticsState>("/game/statistics"),
   acknowledge: (day: number) => gameRequest<StatisticsState>("/game/statistics/read", { day }),
 };

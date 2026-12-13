@@ -7,7 +7,7 @@ type Section = "game" | "technology" | "settlement";
 type Screen = "overview" | "metric" | "rating" | "island" | "visit" | "visit-west";
 type Action = "back" | "rating" | "island" | "visit" | "visit-west" | "help";
 
-const artRoot = "/ui/penpot-statistics";
+const artRoot = `${import.meta.env.BASE_URL}ui/penpot-statistics`;
 const days = [1, 2, 3, 4, 5, 6, 7];
 const featuredIsland = rankedIslands[0].name;
 const graphHelpTitle = "События помогают понять изменения";

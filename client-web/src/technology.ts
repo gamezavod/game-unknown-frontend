@@ -22,7 +22,7 @@ const lockedCopy = {
   forest: "",
   recycling: "",
 };
-const artRoot = "/ui/penpot-technology";
+const artRoot = `${import.meta.env.BASE_URL}ui/penpot-technology`;
 const logKey = "gamezavod:technology";
 const minute = 60_000;
 
@@ -50,7 +50,7 @@ function timeLabel(milliseconds: number) {
 }
 
 function icon(name: string, size: number) {
-  const directory = name === "arrow-back" ? "/ui/penpot-settlement" : artRoot;
+  const directory = name === "arrow-back" ? `${import.meta.env.BASE_URL}ui/penpot-settlement` : artRoot;
   return `<span class="tech-icon" style="--icon:url('${directory}/${name}.svg');--icon-size:${size}px" aria-hidden="true"></span>`;
 }
 

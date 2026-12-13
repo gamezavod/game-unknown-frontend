@@ -14,7 +14,7 @@ export interface SettlementLayoutBlock extends Omit<SettlementBlock, "go"> {
   statusIcon?: "check-circle" | "close" | "lock";
 }
 
-const artRoot = "/ui/penpot-settlement";
+const artRoot = `${import.meta.env.BASE_URL}ui/penpot-settlement`;
 const placementScreens = new Set<SettlementScreen>(["Placement", "InvalidPlacement", "PlaceWarehouse", "Move"]);
 const resourceIds = ["wood", "food", "stone", "iron"] as const;
 const resourceNames: Record<ResourceId, string> = { wood: "Дерево", food: "Еда", stone: "Камень", iron: "Железо" };
@@ -230,7 +230,7 @@ export function mountSettlement(root: HTMLElement, links: SettlementLinks) {
     dialog.className = refusal ? "settle-dialog settle-sheet" : "settle-dialog settle-worker-dialog";
     dialog.setAttribute("aria-labelledby", "settle-dialog-title");
     dialog.innerHTML = `${refusal ? '<div class="settle-sheet-handle" aria-hidden="true"></div>'
-      : '<img width="50" height="48" src="/ui/penpot-match3/worker.png" alt="">'}
+      : `<img width="50" height="48" src="${import.meta.env.BASE_URL}ui/penpot-match3/worker.png" alt="">`}
       <h2 id="settle-dialog-title">${title}</h2><p>${text}</p>
       <button type="button" class="settle-action settle-action--primary" data-dismiss autofocus>${refusal ? "Оставить заявку" : "Понятно"}</button>
       ${refusal ? button(`Отказать ${name}`, "Refused", "danger") : ""}`;

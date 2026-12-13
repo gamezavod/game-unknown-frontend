@@ -431,7 +431,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
         const dialog = document.createElement("dialog");
         dialog.className = "settle-dialog settle-worker-dialog";
         dialog.setAttribute("aria-labelledby", "settle-worker-title");
-        dialog.innerHTML = `<img width="50" height="48" src="/ui/penpot-match3/worker.png" alt="">
+        dialog.innerHTML = `<img width="50" height="48" src="${import.meta.env.BASE_URL}ui/penpot-match3/worker.png" alt="">
           <h2 id="settle-worker-title">Нужны работники</h2>
           <p>Назначь хотя бы одного жителя, чтобы открыть смену.</p>
           <form method="dialog"><button class="settle-action settle-action--primary" autofocus>Понятно</button></form>`;
