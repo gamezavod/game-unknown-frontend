@@ -75,7 +75,7 @@ body.night {
   --shift-wet: #24545d;
   --shift-wet-ring: #5bc5ba;
 }
-.home-frame { height: 100dvh; min-height: 360px; padding-bottom: calc(env(safe-area-inset-bottom) + 1px); }
+.home-frame { padding-bottom: calc(env(safe-area-inset-bottom) + 1px); }
 .home-resources, .home-happiness, .home-nav {
   background: var(--home-glass);
   box-shadow: inset 0 0 0 1px var(--home-edge), 0 8px 24px -6px var(--home-shadow);
@@ -103,6 +103,23 @@ body.night {
 .home-nav button { min-height: 0; align-content: start; padding: 4px 0; gap: 3px; border-radius: 28px; color: var(--muted); }
 .home-nav button[aria-current="page"] { background: var(--accent-surface); color: var(--accent); }
 .home-game { display: contents; }
+@media (orientation: landscape) and (max-height: 460px) {
+  body:not(.home-section-open) .home-frame {
+    width: min(100%, 960px);
+    padding: calc(env(safe-area-inset-top) + 4px) max(8px, env(safe-area-inset-right))
+      calc(env(safe-area-inset-bottom) + 1px) max(8px, env(safe-area-inset-left));
+  }
+  .home-hud { width: min(54%, 370px); }
+  .home-happiness { margin-top: 4px; }
+  .home-shift-actions {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 4px);
+    right: max(8px, env(safe-area-inset-right));
+    width: min(39%, 240px);
+  }
+  .home-shifts { padding: 6px; gap: 6px; }
+  body:not(.home-section-open) .home-nav { width: min(370px, 100%); margin: auto auto 0; }
+}
 body.home-section-open :is(#scene, #loading, #error) { display: none; }
 body.home-section-open #home-ui { overflow: hidden; pointer-events: auto; }
 .home-section-open .home-nav { background: var(--card); box-shadow: none; }

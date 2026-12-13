@@ -1,4 +1,8 @@
 :root {
+  height: 100%;
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   font-family: "Segoe UI", Arial, sans-serif;
   color: #314332;
   color-scheme: light;
@@ -10,6 +14,9 @@
   box-sizing: border-box;
 }
 body {
+  position: relative;
+  height: 100%;
+  height: 100dvh;
   margin: 0;
   overflow: hidden;
 }
@@ -37,7 +44,7 @@ canvas:focus-visible {
   outline-offset: 4px;
 }
 #scene {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -423,7 +430,7 @@ select {
    навигация снизу. Карта остается живым canvas под этим интерфейсом. */
 #view-tools { display: none; }
 #home-ui {
-  position: fixed;
+  position: absolute;
   z-index: 9;
   inset: 0;
   pointer-events: none;
@@ -435,9 +442,9 @@ select {
   display: flex;
   flex-direction: column;
   width: min(402px, 100%);
-  min-height: 100dvh;
+  height: 100%;
   margin: 0 auto;
-  padding: max(14px, calc(env(safe-area-inset-top) + 14px)) 16px max(16px, calc(env(safe-area-inset-bottom) + 12px));
+  padding: calc(env(safe-area-inset-top) + 14px) 16px max(16px, calc(env(safe-area-inset-bottom) + 12px));
 }
 .home-hud,
 .home-shifts,
@@ -542,7 +549,7 @@ select {
 .home-nav button[aria-current="page"] { background: #ddf3e5; color: #14795c; }
 .home-nav button .home-art { width: 24px; height: 24px; object-fit: contain; }
 #match3 {
-  position: fixed;
+  position: absolute;
   z-index: 2147483647;
   inset: 0;
   min-height: 100svh;

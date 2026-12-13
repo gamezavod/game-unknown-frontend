@@ -211,8 +211,8 @@ async function start() {
     const target = fitIslandCamera(
       camera,
       island.visualBounds,
-      innerWidth,
-      innerHeight,
+      document.body.clientWidth,
+      document.body.clientHeight,
       island.framingPoints,
     );
     controls.target.copy(target);
@@ -402,12 +402,30 @@ async function start() {
     if (!document.hidden) updateWorld();
   });
 
-  function resize() {
-    renderer.setSize(innerWidth, innerHeight);
+  let viewWidth = 0, viewHeight = 0;
+  function resize(force = true) {
+    const { clientWidth: width, clientHeight: height } = document.body;
+    if (!width || !height || (!force && width === viewWidth && height === viewHeight)) return;
+    viewWidth = width;
+    viewHeight = height;
+    // CSS задаёт общий размер карты и интерфейса. Меняем только буфер WebGL.
+    renderer.setSize(width, height, false);
     reset();
     atmosphere.fog.resize();
   }
-  window.addEventListener("resize", resize);
+  let resizeFrame = 0;
+  function scheduleResize() {
+    tap = undefined;
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      resize(false);
+    });
+  }
+  new ResizeObserver(scheduleResize).observe(document.body);
+  window.addEventListener("resize", scheduleResize);
+  window.visualViewport?.addEventListener("resize", scheduleResize);
+  screen.orientation?.addEventListener("change", scheduleResize);
   resize();
   const dayBackground = new T.Color(0x9bbdb4),
     nightBackground = new T.Color(0x172d49);

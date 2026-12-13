@@ -1297,7 +1297,9 @@ export function mountMatchThree() {
     event.preventDefault();
     void playMove(start.position, target);
   });
-  root.addEventListener("pointercancel", () => { swipeStart = undefined; });
+  const cancelSwipe = () => { swipeStart = undefined; };
+  root.addEventListener("pointercancel", cancelSwipe);
+  window.addEventListener("resize", cancelSwipe);
   root.addEventListener("keydown", (event) => {
     if (event.key !== "Tab" || result?.quiz.status !== "answered") return;
     const buttons = root.querySelectorAll<HTMLButtonElement>(".m3-answer button");
