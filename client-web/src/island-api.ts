@@ -1,6 +1,6 @@
 import { gameRequest, newGameId } from "./game-api";
 import type { Axial } from "./hex";
-import type { Terrain } from "./map-data";
+import type { Cell, Terrain } from "./map-data";
 import type { ShiftId } from "./match3";
 import type { ResourceId, Warehouse } from "./match3-api";
 import type { TechnologyId } from "./technology-data";
@@ -112,6 +112,33 @@ export interface StatisticsState {
   unreadDay: number | null;
 }
 
+export interface RatingEntry {
+  id: string;
+  name: string;
+  player: string;
+  rank: number;
+  score: number;
+  population: number;
+  buildings: number;
+  happiness: number;
+  day: number;
+}
+
+export interface RatingPage {
+  entries: RatingEntry[];
+  own: RatingEntry;
+  total: number;
+  page: number;
+  pages: number;
+}
+
+export interface IslandVisit {
+  island: RatingEntry;
+  cells: Cell[];
+  floodedCells: Cell[];
+  saplings: Axial[];
+}
+
 export function escapeText(value: string) {
   return value.replace(/[&<>"']/g, character => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -142,6 +169,8 @@ export function islandError(error: unknown) {
 }
 
 export const islandApi = {
+  rating: (page: number) => gameRequest<RatingPage>("/game/rating?page=" + page),
+  visit: (id: string) => gameRequest<IslandVisit>("/game/islands/" + encodeURIComponent(id)),
   settlement: () => gameRequest<SettlementState>("/game/settlement/state"),
   settlementAction: (expectedServerSavedAt: number, action: SettlementCommand) =>
     gameRequest<SettlementState>("/game/settlement/actions", { expectedServerSavedAt, action }, newGameId()),

@@ -341,6 +341,38 @@
 }
 .statistics-guest-tabs button { min-height: 33px; border-radius: 13px; background: transparent; color: var(--muted); font-weight: 600; }
 .statistics-guest-tabs button[aria-pressed="true"] { background: var(--card); color: var(--ink); }
+.statistics .guest-canvas { display: block; width: 100%; height: 100%; }
+.guest-viewport { position: absolute; inset: 0; z-index: -1; }
+.statistics-guest:has(.guest-viewport) { height: 100%; padding-bottom: 12px; }
+.statistics-guest-heading { position: relative; }
+.statistics .guest-home {
+  position: absolute;
+  bottom: 5px;
+  right: 12px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: var(--accent-surface);
+  color: var(--accent);
+  font-weight: 600;
+}
+.statistics .rating-rule { margin: 6px 0; font-size: 13px; color: var(--muted); }
+.rating-pages { display: flex; align-items: center; justify-content: space-between; margin: 8px 0; }
+.statistics .rating-pages button { padding: 10px 16px; border-radius: 12px; background: var(--card); }
+.rating-pages button:disabled { opacity: .5; }
+.statistics .statistics-island-tag > strong, .statistics .statistics-rank strong { min-width: fit-content; padding-inline: 4px; }
+.statistics-island-tag > span { min-width: 0; overflow-wrap: anywhere; }
+.statistics-island-tag { overflow: hidden; }
+.statistics .statistics-archipelago li { left: min(var(--island-left), 58%); }
+@media (max-width: 375px) {
+  .statistics .statistics-archipelago ol {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 16px 8px;
+  }
+  .statistics .statistics-archipelago li { position: static; width: 100%; }
+  .statistics .statistics-island-tag { gap: 4px; padding-inline: 5px; }
+}
 
 .statistics-help {
   width: 370px;

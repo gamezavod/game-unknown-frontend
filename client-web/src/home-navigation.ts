@@ -50,6 +50,7 @@ export function mountHomeNavigation(openShift: (id: ShiftId, buildingId?: string
       if (inSettlement) settlement.open();
       else settlement.close();
       if (inStatistics) statistics.open();
+      else statistics.close();
     });
   }
 }

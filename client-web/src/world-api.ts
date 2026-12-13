@@ -49,8 +49,15 @@ function readWorld(response: StoredWorld): IslandSnapshot {
   };
 }
 
+interface MapLayers {
+  cells: Cell[];
+  saplings: Axial[];
+  floodedCells?: Cell[];
+  fogPreview?: Cell[];
+}
+
 /** Сцена получает исходный рельеф под водой и силуэты закрытой территории. */
-export function renderCells(snapshot: IslandSnapshot): Cell[] {
+export function renderCells<T extends MapLayers>(snapshot: T): Cell[] {
   const planted = new Set(snapshot.saplings.map(hexKey));
   const opened = new Set(snapshot.cells.map(hexKey));
   const flooded = new Map(snapshot.floodedCells?.map((cell) => [hexKey(cell), cell]));
