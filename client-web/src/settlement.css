@@ -76,17 +76,8 @@
   mask: var(--icon) center / contain no-repeat;
 }
 .settle-heading, .settle-detail, .settle-section { display: flex; align-items: center; }
-.settle-heading { min-height: 33px; gap: 8px; justify-content: space-between; }
+.settle-heading { min-height: 33px; }
 .settle-heading h1 { font-size: 27px; line-height: 33px; }
-.settle-stage {
-  min-width: 86px;
-  border-radius: 14px;
-  background: var(--subtle);
-  color: var(--accent);
-  text-align: center;
-  font-size: 11px;
-  line-height: 14px;
-}
 .settle-detail { min-height: 40px; gap: 12px; }
 .settlement .settle-icon-button {
   display: grid;

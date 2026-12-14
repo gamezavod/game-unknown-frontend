@@ -144,7 +144,7 @@ export function mountLiveSettlement(root: HTMLElement, links: Links) {
     const availableHousing = Math.max(0, data.housing - population);
     const goals = stageGoals(data);
     const stock = (id: keyof typeof resources) => `${data.warehouse[id].amount} / ${data.warehouse[id].limit}`;
-    const summaryTitle: Block = { type: "heading", text: ["Поселение", stages[data.stage]] };
+    const summaryTitle: Block = { type: "heading", text: ["Поселение"] };
     const tabs: Block = { type: "tabs", text: ["Жители", "Постройки"], gap: 12, nightHeight: 41, tabActions: ["residents", "buildings"] };
     const applicantRow = (item: Applicant): Block => ({
       type: item.status === "accepted" ? "resident" : "request",

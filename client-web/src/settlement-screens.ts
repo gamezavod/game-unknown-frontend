@@ -20,7 +20,7 @@ export interface SettlementBlock {
 
 export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, readonly SettlementBlock[]> = {
   Residents: [
-    { type: "heading", text: ["Поселение","Деревня"] },
+    { type: "heading", text: ["Поселение"] },
     { type: "tabs", text: ["Жители","Постройки"], gap: 12, nightHeight: 41 },
     { type: "population", text: ["18","/ 20 жителей","10 свободных\nработников","Деревня → Посёлок","18 / 25","Ещё 7 жителей до следующей ступени"], gap: 14, go: "Development" },
     { type: "section", text: ["Заявки","2"], gap: 14 },
@@ -30,7 +30,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
     { type: "resident", text: ["Лина · архитектор","Снижает стоимость построек"], gap: 8, icon: "lina", go: "Architect" },
   ],
   Buildings: [
-    { type: "heading", text: ["Поселение","Деревня"] },
+    { type: "heading", text: ["Поселение"] },
     { type: "tabs", text: ["Жители","Постройки"], gap: 12 },
     { type: "summary", text: ["9 построек · 8 работников"], gap: 14 },
     { type: "building", text: ["Склад","Дерево 120 / 200 · есть место"], gap: 12, icon: "warehouse", go: "Warehouse" },

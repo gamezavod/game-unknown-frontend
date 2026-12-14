@@ -61,7 +61,7 @@ function blockContent(block: SettlementLayoutBlock, screen: SettlementScreen) {
   const warning = block.tone === "warning" ? " settle-warning" : "";
   switch (block.type) {
     case "heading":
-      return `<h1 tabindex="-1">${title}</h1>${subtitle ? `<span class="settle-stage">${subtitle}</span>` : ""}`;
+      return `<h1 tabindex="-1">${title}</h1>`;
     case "detail":
       return `${iconButton("arrow-back", "Назад", go)}<h1 tabindex="-1">${title}</h1>`;
     case "tabs":
