@@ -545,29 +545,6 @@ select {
 .home-shifts small { display: block; }
 .home-shifts b { font: 700 14px/1.2 "Inter Tight Variable", Inter, sans-serif; }
 .home-shifts small { margin-top: 2px; color: #60776f; font: 500 12px/1.2 "Inter Tight Variable", Inter, sans-serif; }
-.home-nav {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  min-height: 64px;
-  margin-top: 16px;
-  padding: 6px;
-  border-radius: 26px;
-  background: #f3f8f4e8;
-  box-shadow: 0 8px 24px #06313b1c;
-}
-.home-nav button {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 2px;
-  border: 0;
-  border-radius: 20px;
-  background: transparent;
-  color: #60776f;
-  font: 600 10px/1.2 "Inter Tight Variable", Inter, sans-serif;
-}
-.home-nav button[aria-current="page"] { background: #ddf3e5; color: #14795c; }
-.home-nav button .home-art { width: 24px; height: 24px; object-fit: contain; }
 #match3 {
   position: absolute;
   z-index: 2147483647;

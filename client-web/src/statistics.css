@@ -2,31 +2,18 @@
   position: relative;
   min-height: 0;
   padding-top: calc(env(safe-area-inset-top) + 4px);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.statistics-open .home-nav, .statistics-alert-unread:not(.home-section-open) .home-nav {
-  position: relative;
-  height: 62px;
-  min-height: 62px;
-  background: var(--home-nav-surface);
-}
-.statistics-open .home-nav { margin-bottom: -4px; }
-.statistics-open .home-nav button, .statistics-alert-unread:not(.home-section-open) .home-nav button {
-  gap: 4px;
-  font: 500 11px/14px "Inter Tight Variable", Inter, sans-serif;
 }
 .statistics-open .home-frame:has(.statistics:is([data-view="island"], [data-view="visit"], [data-view="visit-west"])) .home-nav { display: none; }
-.statistics-open .home-frame:has(.statistics-guest) { padding-top: 0; }
+.statistics-open .home-frame:has(.statistics-guest) { padding-top: 0; padding-bottom: env(safe-area-inset-bottom); }
 .home-nav [data-home-tab="stats"] { position: relative; }
 .statistics-notification {
   position: absolute;
-  inset: 36px 4px auto auto;
+  inset: 4px auto auto calc(50% + 10px);
   width: 6px;
   height: 6px;
   background: url("/ui/penpot-statistics/notification-day.svg") center / contain no-repeat;
 }
 .night .statistics-notification { background-image: url("/ui/penpot-statistics/notification-night.svg"); }
-.home-nav button:has(.statistics-notification:not([hidden])) > span:not(.statistics-notification) { transform: translateX(-4.5px); }
 
 .statistics {
   --statistics-energy: #3c62b6;

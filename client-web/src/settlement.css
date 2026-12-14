@@ -2,13 +2,6 @@
   position: relative;
   min-height: 0;
   padding-top: calc(env(safe-area-inset-top) + 10px);
-  padding-bottom: calc(env(safe-area-inset-bottom) + 1px);
-}
-.settlement-open .home-nav {
-  position: relative;
-  margin-top: 20px;
-  background: var(--home-glass);
-  box-shadow: inset 0 0 0 1px var(--home-edge), 0 8px 24px -6px var(--home-shadow);
 }
 .home-frame:has(.settlement--map:not([hidden]))::before {
   position: absolute;

@@ -39,7 +39,6 @@
   --accent: #14795c;
   --accent-surface: #d9eee2;
   --home-glass: #f8fcf7e8;
-  --home-nav-surface: #f8fcf7;
   --home-edge: #fffc;
   --home-divider: #60776f21;
   --home-shadow: #164d432e;
@@ -61,7 +60,6 @@ body.night {
   --accent: #abf1cc;
   --accent-surface: #284b52;
   --home-glass: #102b3ceb;
-  --home-nav-surface: #102b3c;
   --home-edge: #c9ecf629;
   --home-divider: #acbdc421;
   --home-shadow: #020d1f2e;
@@ -99,9 +97,31 @@ body.night {
 .home-shifts { flex-shrink: 0; margin-top: 0; border: 0; border-radius: 24px; color: var(--ink); background: var(--card); box-shadow: none; }
 .home-shifts b { font-weight: 600; }
 .home-shifts small { color: var(--muted); }
-.home-nav { flex-shrink: 0; height: 64px; border-radius: 34px; }
-.home-nav button { min-height: 0; align-content: start; padding: 4px 0; gap: 3px; border-radius: 28px; color: var(--muted); }
+.home-nav {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  flex-shrink: 0;
+  height: 64px;
+  margin-top: 16px;
+  padding: 6px;
+  border-radius: 34px;
+}
+.home-nav button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-height: 0;
+  padding: 4px 0;
+  gap: 3px;
+  border: 0;
+  border-radius: 28px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 10px/1.2 "Inter Tight Variable", Inter, sans-serif;
+}
 .home-nav button[aria-current="page"] { background: var(--accent-surface); color: var(--accent); }
+.home-nav button .home-art { width: 24px; height: 24px; object-fit: contain; }
 .home-game { display: contents; }
 @media (orientation: landscape) and (max-height: 460px) {
   body:not(.home-section-open) .home-frame {
@@ -122,7 +142,6 @@ body.night {
 }
 body.home-section-open :is(#scene, #loading, #error) { display: none; }
 body.home-section-open #home-ui { overflow: hidden; pointer-events: auto; }
-.home-section-open .home-nav { background: var(--card); box-shadow: none; }
 #match3 {
   --m3-island-background: url("/ui/penpot-match3/day/island.webp");
   color: var(--ink);

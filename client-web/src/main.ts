@@ -54,7 +54,6 @@ function mountHomeHud() {
     const unread = typeof (event as CustomEvent<unknown>).detail === "number";
     const badge = document.querySelector<HTMLElement>(".statistics-notification");
     if (badge) badge.hidden = !unread;
-    document.body.classList.toggle("statistics-alert-unread", unread);
   });
   window.addEventListener("island:economy", event => {
     const { warehouse, metrics } = (event as CustomEvent<{ warehouse?: Warehouse; metrics?: Metrics }>).detail;

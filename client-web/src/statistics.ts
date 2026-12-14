@@ -201,7 +201,6 @@ export function mountStatistics(root: HTMLElement, openSection: (section: Sectio
 
   function showNotification(visible: boolean) {
     notification.hidden = !visible;
-    document.body.classList.toggle("statistics-alert-unread", visible);
   }
 
   function display(next: Screen, focus = "#statistics-title", preserveScroll = false) {
@@ -321,7 +320,6 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
   const notification = document.querySelector<HTMLElement>(".statistics-notification")!;
   function showBadge(unread: boolean) {
     notification.hidden = !unread;
-    document.body.classList.toggle("statistics-alert-unread", unread);
   }
   function contents() {
     if (!state) return '<header class="statistics-heading">' + title("Статистика") + "</header>" +
