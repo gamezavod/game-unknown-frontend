@@ -4,7 +4,7 @@
   padding-top: calc(env(safe-area-inset-top) + 4px);
 }
 .statistics-open .home-frame:has(.statistics:is([data-view="island"], [data-view="visit"], [data-view="visit-west"])) .home-nav { display: none; }
-.statistics-open .home-frame:has(.statistics-guest) { padding-top: 0; padding-bottom: env(safe-area-inset-bottom); }
+.statistics-open .home-frame:has(.statistics-guest) { padding-block: 0; }
 .home-nav [data-home-tab="stats"] { position: relative; }
 .statistics-notification {
   position: absolute;
@@ -332,7 +332,8 @@
   gap: 24px;
   min-height: 100%;
   margin-inline: -16px;
-  padding-top: calc(env(safe-area-inset-top) + 6px);
+  /* Карта доходит до края экрана, панели остаются вне системных зон. */
+  padding-block: calc(env(safe-area-inset-top) + 6px) env(safe-area-inset-bottom);
   overflow: hidden;
   container-type: inline-size;
 }
@@ -364,18 +365,6 @@
 .statistics-guest-tabs button[aria-pressed="true"] { background: var(--card); color: var(--ink); }
 .statistics .guest-canvas { display: block; width: 100%; height: 100%; }
 .guest-viewport { position: absolute; inset: 0; z-index: -1; }
-.statistics-guest:has(.guest-viewport) { height: 100%; padding-bottom: 12px; }
-.statistics-guest-heading { position: relative; }
-.statistics .guest-home {
-  position: absolute;
-  bottom: 5px;
-  right: 12px;
-  padding: 6px 10px;
-  border-radius: 12px;
-  background: var(--accent-surface);
-  color: var(--accent);
-  font-weight: 600;
-}
 .rating-pages { display: flex; align-items: center; gap: 6px; font-size: 13px; }
 .statistics .rating-pages button { width: 40px; height: 40px; border-radius: 12px; background: var(--card); font-size: 24px; }
 .rating-pages button:disabled { opacity: .5; }

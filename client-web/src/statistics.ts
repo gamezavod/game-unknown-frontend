@@ -160,8 +160,7 @@ function visit(west: boolean, item?: RatingEntry) {
   return `<div class="statistics-guest" data-coast="${west ? "west" : "settlement"}">
     ${item ? '<div class="guest-viewport"></div>' : `<img class="statistics-guest-map" src="${artRoot}/island-map.png" width="1170" height="2532"
       alt="${west ? "Западный берег Фонарного мыса" : "Поселение Фонарного мыса"}">`}
-    <div class="statistics-guest-heading">${titleDetail(escapeText(item?.name ?? featuredIsland))}<p>Гостевой визит</p>
-      ${item ? '<button class="guest-home" type="button" data-stat-section="game">К себе</button>' : ""}</div>
+    <div class="statistics-guest-heading">${titleDetail(escapeText(item?.name ?? featuredIsland))}<p>Гостевой визит</p></div>
     <div class="statistics-guest-tabs" role="group" aria-label="Участки острова">
       <button type="button" aria-pressed="${!west}" data-stat-action="visit">Поселение</button>
       <button type="button" aria-pressed="${west}" data-stat-action="visit-west">Западный берег</button>
