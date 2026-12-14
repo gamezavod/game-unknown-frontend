@@ -1,7 +1,9 @@
 import { renderArt } from "./ui-art";
+import { escapeText } from "./island-api";
 import { syncBrowserTheme } from "./theme";
 import { penpotVectors } from "./penpot-vectors";
-import { match3Tile, renderMatch3Chip, renderMatch3Tile } from "./penpot-match3-tiles";
+import { match3Tile, renderMatch3Chip, match3TileStyle } from "./penpot-match3-tiles";
+import { readShift, writeShift } from "./match3-storage";
 import { movesLabel, shiftMovesDescription, workersLabel } from "./match3-copy";
 import { clearWetCells, drainageMoves, drainedTitle, islandCellCount, startWetProgress, type WetProgress } from "./drainage";
 import {
@@ -91,7 +93,7 @@ type ResultQuiz =
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
 const resources = { sawmill: "wood", farm: "food", quarry: "stone", mine: "iron" } as const;
-const initialWarehouse: Warehouse = {
+const previewWarehouse: Warehouse = {
   wood: { amount: 120, limit: 200 },
   food: { amount: 80, limit: 200 },
   stone: { amount: 60, limit: 200 },
@@ -115,7 +117,7 @@ function stockCard(theme: MatchThreeTheme, label: string, amount: number, limit:
 }
 
 function shiftControl(name: "pause" | "hint" | "lightning") {
-  return `<span class="m3-shift-control" style="--icon: url('/ui/penpot-match3/${name}.svg')" aria-hidden="true"></span>`;
+  return `<span class="m3-shift-control" style="--icon: url('${import.meta.env.BASE_URL}ui/penpot-match3/${name}.svg')" aria-hidden="true"></span>`;
 }
 
 function positionKey(position: Position) {
@@ -139,9 +141,8 @@ export function mountMatchThree() {
   let swapping: [Position, Position] | undefined;
   let boardPhase: "swap" | "return" | "clear" | "drop" | undefined;
   let busy = false;
-  let lastLightningYield: number | undefined;
-  let lastMoveYield: number | undefined;
-  let warehouse = initialWarehouse;
+  let initialLoad: Promise<void> | undefined;
+  let warehouse = preview ? previewWarehouse : undefined;
   let serverSavedAt = 0;
   let serverShifts: Match3State["shifts"] = [];
   let activeRun: LocalRun | undefined;
@@ -187,7 +188,13 @@ export function mountMatchThree() {
     modal = undefined;
     syncBrowserTheme();
     render();
-    if (!preview) void perform(() => loadState(shiftId ? "brief" : "hub"));
+    if (preview) return;
+    if (initialLoad) {
+      // Первый запрос уже загружает список. Для конкретной постройки нужны её правила.
+      if (shiftId) void initialLoad.then(() => perform(() => loadState("brief")));
+    } else {
+      void perform(() => loadState(shiftId ? "brief" : "hub"));
+    }
   };
   entry.addEventListener("click", () => open());
   $("#open-drain").addEventListener("click", () => open(true));
@@ -197,7 +204,7 @@ export function mountMatchThree() {
   }
 
   function stockFor(id: ShiftId) {
-    return id === "dig" ? { amount: 0, limit: 0 } : warehouse[resources[id]];
+    return id === "dig" || !warehouse ? { amount: 0, limit: 0 } : warehouse[resources[id]];
   }
 
   function themeFor(id: ShiftId, rules?: Pick<ShiftView, "goal" | "moves">): MatchThreeTheme {
@@ -211,8 +218,8 @@ export function mountMatchThree() {
     } : base;
   }
 
-  function gameBoard() {
-    if (!shift) return "";
+  function updateBoard(grid: HTMLElement) {
+    if (!shift) return;
     const board = presentationBoard ?? shift.board;
     const themeId = shift.theme.id;
     const hinted = new Set(hint.map(positionKey));
@@ -220,59 +227,78 @@ export function mountMatchThree() {
     const cleared = new Set(clearing.map(positionKey));
     const wet = new Set(shift.wet?.remaining.map(positionKey));
     const pot = potPosition();
-    return `<div class="m3-board" role="grid" aria-label="Игровое поле 8 на 8">${shift.board
-      .map((row, rowIndex) =>
-        row
-          .map((_, column) => {
-            const position = { row: rowIndex, column };
-            const isPot = samePosition(pot, position);
-            const renderedChip = board[rowIndex][column];
-            const { file, label } = match3Tile(themeId, isPot ? "pot" : renderedChip);
-            const isWet = wet.has(positionKey(position));
-            const swapTarget =
-              swapping && samePosition(swapping[0], position)
-                ? swapping[1]
-                : swapping && samePosition(swapping[1], position)
-                  ? swapping[0]
-                  : undefined;
-            const swapX = swapTarget
-              ? swapTarget.column > column
-                ? "calc(100% + var(--m3-tile-gap))"
-                : swapTarget.column < column
-                  ? "calc(-100% - var(--m3-tile-gap))"
-                  : "0px"
-              : "0px";
-            const swapY = swapTarget
-              ? swapTarget.row > rowIndex
-                ? "calc(100% + var(--m3-tile-gap))"
-                : swapTarget.row < rowIndex
-                  ? "calc(-100% - var(--m3-tile-gap))"
-                  : "0px"
-              : "0px";
-            const swapStyle = swapTarget
-              ? ` style="--swap-x:${swapX};--swap-y:${swapY};--drop-delay:${rowIndex * 8}ms"`
-              : falling.has(positionKey(position))
-                ? ` style="--drop-delay:${rowIndex * 8}ms"`
-                : "";
-            const classes = [
-              "m3-chip",
-              isWet ? "is-wet" : "",
-              isPot ? "m3-chip--pot" : "",
-              samePosition(selected, position) ? "is-selected" : "",
-              hinted.has(positionKey(position)) ? "is-hinted" : "",
-              cleared.has(positionKey(position)) ? "is-clearing" : "",
-              falling.has(positionKey(position)) ? "is-dropping" : "",
-              boardPhase === "swap" && swapTarget ? "is-swapping" : "",
-              boardPhase === "return" && swapTarget ? "is-returning" : "",
-            ]
-              .filter(Boolean)
-              .join(" ");
-            const content = renderMatch3Tile(file, "m3-chip-art");
-            return `<button class="${classes}"${swapStyle} role="gridcell" data-cell="${rowIndex}:${column}" aria-label="${label}${isWet ? ", мокрая ячейка" : ""}" aria-pressed="${samePosition(selected, position)}"${isPot ? " disabled" : ""}>${content}</button>`;
-          })
-          .join(""),
-      )
-      .join("")}</div>`;
+    board.forEach((row, rowIndex) => {
+      row.forEach((renderedChip, column) => {
+        const position = { row: rowIndex, column };
+        const isPot = samePosition(pot, position);
+        const { file, label } = match3Tile(themeId, isPot ? "pot" : renderedChip);
+        const isWet = wet.has(positionKey(position));
+        const swapTarget =
+          swapping && samePosition(swapping[0], position)
+            ? swapping[1]
+            : swapping && samePosition(swapping[1], position)
+              ? swapping[0]
+              : undefined;
+        const swapX = swapTarget
+          ? swapTarget.column > column
+            ? "calc(100% + var(--m3-tile-gap))"
+            : swapTarget.column < column
+              ? "calc(-100% - var(--m3-tile-gap))"
+              : "0px"
+          : "0px";
+        const swapY = swapTarget
+          ? swapTarget.row > rowIndex
+            ? "calc(100% + var(--m3-tile-gap))"
+            : swapTarget.row < rowIndex
+              ? "calc(-100% - var(--m3-tile-gap))"
+              : "0px"
+          : "0px";
+        const classes = [
+          "m3-chip",
+          isWet ? "is-wet" : "",
+          isPot ? "m3-chip--pot" : "",
+          samePosition(selected, position) ? "is-selected" : "",
+          hinted.has(positionKey(position)) ? "is-hinted" : "",
+          cleared.has(positionKey(position)) ? "is-clearing" : "",
+          falling.has(positionKey(position)) ? "is-dropping" : "",
+          boardPhase === "swap" && swapTarget ? "is-swapping" : "",
+          boardPhase === "return" && swapTarget ? "is-returning" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        // Сохраняем узлы фишек между кадрами, чтобы браузер не рисовал поле заново.
+        let cell = grid.children[rowIndex * boardSize + column] as HTMLButtonElement | undefined;
+        if (!cell) {
+          cell = document.createElement("button");
+          cell.setAttribute("role", "gridcell");
+          cell.dataset.cell = positionKey(position);
+          const art = document.createElement("span");
+          art.className = "m3-art m3-tile-art m3-chip-art";
+          art.setAttribute("aria-hidden", "true");
+          cell.append(art);
+          grid.append(cell);
+        }
+        const art = cell.firstElementChild as HTMLElement;
+        if (art.dataset.tile !== file) {
+          art.dataset.tile = file;
+          art.style.cssText = match3TileStyle(file);
+        }
+        if (cell.className !== classes) cell.className = classes;
+        const name = label + (isWet ? ", мокрая ячейка" : "");
+        if (cell.ariaLabel !== name) cell.ariaLabel = name;
+        const pressed = String(samePosition(selected, position));
+        if (cell.ariaPressed !== pressed) cell.ariaPressed = pressed;
+        if (cell.disabled !== isPot) cell.disabled = isPot;
+        if (swapTarget) {
+          cell.style.setProperty("--swap-x", swapX);
+          cell.style.setProperty("--swap-y", swapY);
+        } else if (falling.has(positionKey(position))) {
+          cell.style.cssText = "--drop-delay:" + rowIndex * 8 + "ms";
+        } else if (cell.hasAttribute("style")) {
+          cell.removeAttribute("style");
+        }
+      });
+    });
   }
 
   function updateGameFrame() {
@@ -280,12 +306,7 @@ export function mountMatchThree() {
       render();
       return;
     }
-    const currentBoard = root.querySelector(".m3-board");
-    if (currentBoard) {
-      const template = document.createElement("template");
-      template.innerHTML = gameBoard();
-      currentBoard.replaceWith(template.content.firstElementChild!);
-    }
+    updateBoard(root.querySelector<HTMLElement>(".m3-board")!);
     const amount = root.querySelector<HTMLElement>("[data-match-amount]");
     const moves = root.querySelector<HTMLElement>("[data-match-moves]");
     const movesCaption = root.querySelector<HTMLElement>("[data-match-moves-label]");
@@ -308,33 +329,16 @@ export function mountMatchThree() {
     return { current: amount, progress: amount / current.theme.goal };
   }
 
-  function gameInstruction() {
-    if (!shift) return "";
-    if (lastLightningYield !== undefined)
-      return `Молния собрала ${lastLightningYield} ${lastLightningYield === 1 ? "бревно" : lastLightningYield >= 2 && lastLightningYield <= 4 ? "бревна" : "брёвен"}. Ход не потрачен.`;
-    if (shift.lightningArmed) return "Выбери ряд: молния соберёт все его фишки.";
-    if (shift.lightningCharges > 0) return "Энергии хватает: молния очистит выбранный ряд.";
-    if (shift.theme.kind === "dig" && shift.digDepth >= shift.digTarget) return `Амфора найдена! Ты заработал +${planBonus} еды.`;
-    if (shift.theme.kind === "resource" && shift.collected >= shift.theme.goal) return `План выполнен! Ты заработал +${planBonus} ${shift.theme.resourceName}.`;
-    if (clearing.length) return "Совпадение! Фишки исчезают.";
-    if (boardPhase === "drop") return "Новые фишки заполняют поле.";
-    if (selected) return "Выбери соседнюю фишку для обмена.";
-    if (shift.theme.id === "sawmill" && shift.theme.kind === "resource" && shift.moves === 1)
-      return `Последний ход: собери ещё ${Math.max(0, shift.theme.goal - shift.collected)} бревна для бонуса.`;
-    if (lastMoveYield && shift.theme.kind === "resource")
-      return `+${lastMoveYield} ${shift.theme.resourceName}! Новые фишки уже заполнили поле.`;
-    if (shift.wet?.dedicated) return "Собирай ряды на мокрых ячейках. 2 ячейки — 1 гекс.";
-    return shift.theme.fieldNote;
-  }
-
   function gameContext() {
     if (!shift) return "";
-    return shift.lightningCharges > 0 && !shift.lightningArmed
-      ? "Энергии хватает · молния доступна"
-      : shift.theme.contextText;
+    if (shift.lightningArmed) return "Выбери ряд для молнии";
+    if (shift.lightningCharges > 0) return "Энергии хватает · молния доступна";
+    if (shift.theme.kind === "dig" || shift.wet?.dedicated) return shift.theme.contextText;
+    return `Цель смены · ${shift.theme.goal} ${shift.theme.resourcePlural}`;
   }
 
   function lightningLabel() {
+    if (shift?.theme.id !== "sawmill" || shift.wet?.dedicated) return "Без молнии";
     if (!shift?.lightningEnabled) return "Нет энергии";
     return `Молния · ${shift.lightningCharges}`;
   }
@@ -342,14 +346,9 @@ export function mountMatchThree() {
   function updateGameActions() {
     if (!shift) return;
     const banner = root.querySelector<HTMLElement>("[data-match-banner]");
-    const note = root.querySelector<HTMLElement>("[data-match-field-note]");
     const lightning = root.querySelector<HTMLButtonElement>('[data-action="lightning"]');
     const label = lightning?.querySelector("[data-lightning-label]");
     if (banner) banner.textContent = gameContext();
-    if (note) {
-      note.textContent = gameInstruction();
-      note.classList.toggle("m3-field-note--default", shift.theme.kind === "resource" && !shift.wet?.dedicated && note.textContent === shift.theme.fieldNote);
-    }
     if (lightning) {
       lightning.classList.toggle("is-powered", shift.lightningCharges > 0);
       lightning.setAttribute("aria-pressed", String(shift.lightningArmed));
@@ -371,15 +370,15 @@ export function mountMatchThree() {
       const retry = issue.retry
         ? '<button class="m3-primary" data-action="retry">Повторить</button><button class="m3-secondary" data-action="close">На остров</button>'
         : '<button class="m3-primary" data-action="close-issue">Понятно</button>';
-      return `<div class="m3-modal-backdrop"><section class="m3-modal" role="alertdialog" aria-modal="true" aria-label="Рабочие смены"><p>${issue.message}</p>${retry}</section></div>`;
+      return `<div class="m3-modal-backdrop"><section class="m3-modal" role="alertdialog" aria-modal="true" aria-label="Рабочие смены"><p>${escapeText(issue.message)}</p>${retry}</section></div>`;
     }
     if (!modal) return "";
-    const theme = screen === "brief" ? selectedTheme : shift?.theme ?? selectedTheme;
+    const theme = screen === "game" && shift ? shift.theme : selectedTheme;
     const details = {
       noEnergy: { icon: "energy", title: "Нужно больше энергии", body: "Молния доступна при достаточном энергоснабжении острова. Пока можно собирать обычные ряды.", action: "Понятно" },
       noCharges: { icon: "energy", title: "Молния уже использована", body: "В этой смене заряд закончился. Продолжай собирать ряды. Новый заряд будет в следующей смене.", action: "Понятно" },
-      storageFull: { icon: "box", title: `Склад ${theme.resourceName} заполнен`, body: "Потрать накопленное или построй ещё склад. Смена станет доступна, когда освободится место.", action: "К складу" },
-      noWorkers: { icon: "worker", title: "Нужны работники", body: "Без работников смена не начнётся. Назначь хотя бы одного жителя в лесопилку.", action: "Назначить работников" },
+      storageFull: { icon: "box", title: `Склад ${theme.resourceName} заполнен`, body: "Потрать накопленное или построй ещё склад. Смена станет доступна, когда освободится место.", action: "Понятно" },
+      noWorkers: { icon: "worker", title: "Нужны работники", body: "В «Поселении» открой постройки, выбери нужное здание и назначь хотя бы одного жителя.", action: "Понятно" },
       hint: { icon: "hint", title: "Как найти ход", body: "Найди две одинаковые фишки рядом. Поменяй соседнюю фишку так, чтобы собрать ряд из трёх или больше.", action: "Понятно" },
     } as const;
     let content: string;
@@ -401,13 +400,18 @@ export function mountMatchThree() {
     return `<div class="m3-modal-backdrop" role="presentation"><section class="m3-modal m3-modal--${modal}" role="dialog" aria-modal="true" aria-label="${modal === "pause" ? "Смена на паузе" : modal === "rules" ? "Как играть" : details[modal].title}">${content}</section></div>`;
   }
 
-  function hubCard(id: ShiftId, detail: string) {
+  function hubCard(id: ShiftId, resource: string) {
     const { icon, title } = matchThreeThemes[id];
     const rules = serverShifts.find((item) => item.shiftId === id);
-    if (rules && id !== "dig") {
-      const resource = detail.split(" · ")[0];
-      detail = `${resource} · ${workersLabel(rules.assignedWorkers)}`;
-    }
+    const reason = rules?.reasons[0]?.code;
+    let detail = resource;
+    if (!preview && !rules) detail = "Загружаем условия…";
+    else if (reason === "building_required") detail = "Построй в поселении";
+    else if (reason === "archaeologist_required") detail = "Пригласи археолога";
+    else if (reason === "no_workers") detail = "Назначь работников";
+    else if (reason === "warehouse_full") detail = "Склад заполнен";
+    else if (id !== "dig" && rules) detail = `${resource} · ${workersLabel(rules.assignedWorkers)}`;
+    else if (id !== "dig" && preview) detail = `${resource} · ${workersLabel(id === "mine" ? 1 : 2)}`;
     const iconArt = renderMatch3Chip(id, icon, "m3-card-icon");
     return `<button class="m3-work-card" data-action="brief" data-shift="${id}">${iconArt}<span><b>${title}</b><small>${detail}</small></span><i>${controlIcon("next")}</i></button>`;
   }
@@ -415,11 +419,11 @@ export function mountMatchThree() {
   function renderHub() {
     root.innerHTML = `<section class="m3-screen m3-hub${nightClass()}">
       <header class="m3-header"><button class="m3-icon-button" data-action="close" aria-label="Вернуться на остров">${controlIcon("back")}</button><div><h1>Рабочие смены</h1><p>Ресурсы для твоего острова</p></div></header>
-      <main><section class="m3-hub-intro"><b>Каждому месту — своя смена</b><p>Собирай фишки на поле 8×8. Выбери, что нужно острову сейчас.</p></section>
-        ${hubCard("sawmill", "Дерево · 2 работника")}
-        ${hubCard("farm", "Еда · 2 работника")}
-        ${hubCard("quarry", "Камень · 2 работника")}
-        ${hubCard("mine", "Железо · 1 работник")}
+      <main><section class="m3-hub-intro"><b>Откуда берутся ресурсы?</b><p>Работники добывают их каждый час даже без смен. Собирай фишки, чтобы получить больше.</p></section>
+        ${hubCard("sawmill", "Дерево")}
+        ${hubCard("farm", "Еда")}
+        ${hubCard("quarry", "Камень")}
+        ${hubCard("mine", "Железо")}
         ${hubCard("dig", "Новый участок · древняя находка")}
       </main>
       <footer class="m3-screen-actions"><button class="m3-secondary" data-action="close">На остров</button></footer>
@@ -430,6 +434,10 @@ export function mountMatchThree() {
     const theme = selectedTheme;
     const { amount, limit } = stockFor(theme.id);
     const rules = serverShifts.find((item) => item.shiftId === theme.id);
+    if (!preview && (!rules || !warehouse)) {
+      root.innerHTML = `<section class="m3-screen m3-brief${nightClass()}"><p role="status">Загружаем условия смены…</p></section>`;
+      return;
+    }
     const digTarget = rules?.goal.targetDepth ?? 6;
     const moveDescription = theme.kind === "resource" && rules ? shiftMovesDescription(rules) : theme.workers;
     const goalText =
@@ -463,8 +471,6 @@ export function mountMatchThree() {
     const goalArt = dedicated
       ? art("waterDrop", "m3-resource-art")
       : renderMatch3Chip(theme.id, isDig ? "pot" : theme.mainChip, "m3-resource-art");
-    const instruction = gameInstruction();
-    const defaultNote = !isDig && !dedicated && instruction === theme.fieldNote;
     root.innerHTML = `<section class="m3-screen m3-game${nightClass()}" data-shift="${theme.id}">
       <header class="m3-game-heading">
         <h1>${theme.title}</h1>
@@ -481,17 +487,17 @@ export function mountMatchThree() {
             </div></div>
             <div class="m3-moves"><b data-match-moves>${shift.moves}</b><small data-match-moves-label>${movesLabel(shift.moves)}</small></div>
           </div>
-          ${gameBoard()}
+          <div class="m3-board" role="grid" aria-label="Игровое поле 8 на 8"></div>
         </section>
-        <p class="m3-field-note${defaultNote ? " m3-field-note--default" : ""}" data-match-field-note aria-live="polite">${instruction}</p>
         <div class="m3-actions">
           <div class="m3-reward-note"><small>${dedicated ? "За план смены" : isDig ? "Награда" : "Бонус за цель"}</small><strong>${dedicated ? "+1 клетка" : isDig ? `Участок и +${theme.bonus} еды` : `+${theme.bonus} ${theme.resourceName}`}</strong></div>
           <button class="m3-shift-button" data-action="hint">${shiftControl("hint")}Подсказка</button>
-          <button class="m3-shift-button m3-lightning${shift.lightningCharges > 0 ? " is-powered" : ""}" data-action="lightning" aria-pressed="${shift.lightningArmed}">${shiftControl("lightning")}<span data-lightning-label>${lightningLabel()}</span></button>
+          <button class="m3-shift-button m3-lightning${shift.lightningCharges > 0 ? " is-powered" : ""}" data-action="lightning" aria-pressed="${shift.lightningArmed}"${theme.id !== "sawmill" || dedicated ? " disabled" : ""}>${shiftControl("lightning")}<span data-lightning-label>${lightningLabel()}</span></button>
         </div>
         ${shift.wet && !dedicated ? drainCard(`Осушение · ${shift.wet.cleared} / ${shift.wet.target}`, "Убери воду с двух ячеек и верни 1 клетку острова.") : ""}
       </main>
     </section>`;
+    updateBoard(root.querySelector<HTMLElement>(".m3-board")!);
   }
 
   function drainCard(title: string, detail: string) {
@@ -637,8 +643,8 @@ export function mountMatchThree() {
     </div>`);
     const heading = panel.querySelector<HTMLElement>("#m3-answer-title")!;
     heading.textContent = feedback.correct
-      ? `Верно! Ответ: ${feedback.correctAnswer}`
-      : `Верный ответ: ${feedback.correctAnswer}`;
+      ? `Верно! ${feedback.correctAnswer}`
+      : `Ответ: ${feedback.correctAnswer}`;
     panel.querySelector("[data-explanation]")!.textContent = feedback.explanation;
     heading.focus({ preventScroll: true });
   }
@@ -649,6 +655,7 @@ export function mountMatchThree() {
     else if (screen === "game") renderGame();
     else renderResult();
     root.querySelector(".m3-screen")?.insertAdjacentHTML("beforeend", overlay());
+    if (busy) lockControls();
   }
 
   function clearAnimation() {
@@ -662,19 +669,15 @@ export function mountMatchThree() {
   function rememberRun(run?: LocalRun) {
     activeRun = run;
     if (!storageKey) return;
-    try {
-      if (run) sessionStorage.setItem(storageKey, JSON.stringify(run));
-      else sessionStorage.removeItem(storageKey);
-    } catch {
-      // Если хранилище недоступно, смена живёт до обновления вкладки.
-    }
+    writeShift(storageKey, run && JSON.stringify(run));
   }
 
   function readLocalRun(): LocalRun | undefined {
     if (!storageKey) return undefined;
     try {
-      const run = JSON.parse(sessionStorage.getItem(storageKey) ?? "null") as LocalRun | null;
-      if (run && Object.hasOwn(matchThreeThemes, run.shiftId) && run.board.length === boardSize &&
+      const run = JSON.parse(readShift(storageKey) ?? "null") as LocalRun | null;
+      if (run && typeof run.runId === "string" && run.goal && Number.isInteger(run.movesLeft) &&
+          Object.hasOwn(matchThreeThemes, run.shiftId) && run.board.length === boardSize &&
           run.board.every((row) => row.length === boardSize && row.every((chip) => matchThreeThemes[run.shiftId].chips.includes(chip)))) {
         return run;
       }
@@ -735,7 +738,6 @@ export function mountMatchThree() {
       goal: target,
       bonus: 0,
       contextText: "До 5 клеток острова за смену",
-      fieldNote: "Собирай ряды на мокрых ячейках. 2 ячейки — 1 гекс.",
     };
   }
 
@@ -830,7 +832,7 @@ export function mountMatchThree() {
     const key = "match3:run:" + state.playerId;
     const currentRun = key === storageKey ? activeRun : undefined;
     storageKey = key;
-    const local = currentRun ?? readLocalRun();
+    const local = readLocalRun() ?? currentRun;
     serverSavedAt = state.serverSavedAt;
     warehouse = state.warehouse;
     serverShifts = state.shifts;
@@ -839,13 +841,12 @@ export function mountMatchThree() {
     window.dispatchEvent(new CustomEvent("island:economy", { detail: { metrics: state.islandMetrics } }));
     window.dispatchEvent(new CustomEvent("island:statistics-unread", { detail: state.statisticsUnreadDay }));
     excavationSiteId = state.excavation?.siteId;
-    lastLightningYield = undefined;
-    lastMoveYield = undefined;
     clearAnimation();
     publishWarehouse();
 
     const serverRun = state.activeRun;
-    const useLocal = local && (local.pending || local.pendingPause || (serverRun
+    const finished = local && state.lastResult?.runId.replaceAll("-", "") === local.runId.replaceAll("-", "");
+    const useLocal = local && !finished && (local.pending || local.pendingPause || (serverRun
       ? serverRun.runId === local.runId && serverRun.revision === local.legacyRevision
       : local.legacyRevision === undefined && (local.shiftId !== "dig" ||
         (local.excavationSiteId === excavationSiteId && local.digStartDepth === savedDigDepth))));
@@ -871,7 +872,7 @@ export function mountMatchThree() {
       };
       rememberRun(run);
       showRun(run);
-    } else if (next === "hub" && state.lastResult && isOpenResult(state.lastResult.runId)) {
+    } else if (next === "hub" && state.lastResult && ((finished && local.pending) || isOpenResult(state.lastResult.runId))) {
       showResult({ ...state.lastResult, warehouse, serverSavedAt }, true);
     } else {
       rememberRun();
@@ -902,11 +903,25 @@ export function mountMatchThree() {
     no_energy: "noEnergy",
   };
 
-  async function perform(operation: () => Promise<void>) {
+  function lockControls() {
+    if (root.hidden) return;
+    root.querySelectorAll<HTMLButtonElement>("button:not([data-cell])").forEach(button => { button.disabled = true; });
+    const start = root.querySelector('[data-action="start"]');
+    if (start) start.textContent = "Загружаем смену…";
+    const moves = root.querySelector(".m3-brief .m3-move-card");
+    if (moves) {
+      moves.querySelector("strong")!.textContent = "…";
+      moves.querySelector("p")!.textContent = "Проверяем условия смены…";
+    }
+  }
+
+  async function perform(operation: () => Promise<void>, animate = false) {
     if (busy) return;
+    const controls = animate ? root.querySelectorAll<HTMLButtonElement>(".m3-shift-button:enabled") : undefined;
     busy = true;
     issue = undefined;
     root.setAttribute("aria-busy", "true");
+    lockControls();
     try {
       await operation();
     } catch (error) {
@@ -941,12 +956,16 @@ export function mountMatchThree() {
       busy = false;
       root.removeAttribute("aria-busy");
       clearAnimation();
-      render();
+      if (controls && screen === "game" && !modal && !issue) {
+        controls.forEach(button => { button.disabled = false; });
+        updateGameFrame();
+      } else {
+        render();
+      }
     }
   }
 
   function startShift(dedicated = false) {
-    lastMoveYield = undefined;
     const id = dedicated ? "sawmill" : selectedTheme.id;
     const rules = serverShifts.find((item) => item.shiftId === id);
     if (!rules || (!dedicated && !rules.available)) {
@@ -970,7 +989,6 @@ export function mountMatchThree() {
           digDepth: started.digDepth, collected: started.collected, legacyRevision: started.revision,
           wet: started.wet ?? undefined,
         };
-        lastLightningYield = undefined;
         rememberRun(run);
         showRun(run);
       });
@@ -989,7 +1007,6 @@ export function mountMatchThree() {
       excavationSiteId: id === "dig" ? excavationSiteId : undefined,
       digStartDepth: id === "dig" ? depth : undefined,
     };
-    lastLightningYield = undefined;
     rememberRun(run);
     showRun(run);
     render();
@@ -1096,7 +1113,6 @@ export function mountMatchThree() {
     }
     const { row } = selected;
     selected = undefined;
-    lastMoveYield = undefined;
     hint = [];
     shift.lightningArmed = false;
     const current = shift;
@@ -1104,8 +1120,7 @@ export function mountMatchThree() {
       const cascade = strikeRow(run.board, row, current.theme, Math.random, current.amphora, run.collected);
       const next = applyCascade(run, cascade, run.movesLeft, run.chargesLeft - 1);
       await showCascade(next, cascade.steps);
-      lastLightningYield = current.theme.id === "sawmill" ? cascade.collected : undefined;
-    });
+    }, true);
   }
 
   function playMove(from: Position, to: Position) {
@@ -1116,8 +1131,6 @@ export function mountMatchThree() {
       return useLightning();
     }
     selected = undefined;
-    lastLightningYield = undefined;
-    lastMoveYield = undefined;
     hint = [];
     const current = shift;
     return perform(async () => {
@@ -1130,14 +1143,13 @@ export function mountMatchThree() {
       await wait(180);
       if (move.accepted) {
         await showCascade(next, move.steps);
-        lastMoveYield = move.collected;
       } else {
         presentationBoard = move.swappedBoard;
         boardPhase = "return";
         updateGameFrame();
         await wait(160);
       }
-    });
+    }, true);
   }
 
   function showHint() {
@@ -1161,13 +1173,10 @@ export function mountMatchThree() {
       void useLightning();
       return;
     }
-    lastLightningYield = undefined;
-    lastMoveYield = undefined;
     if (!selected || samePosition(selected, clicked) || !areAdjacent(selected, clicked)) {
       selected = samePosition(selected, clicked) ? undefined : clicked;
       hint = [];
       updateGameFrame();
-      updateGameActions();
       return;
     }
     await playMove(selected, clicked);
@@ -1216,8 +1225,17 @@ export function mountMatchThree() {
     }
     else if (action === "brief") {
       const id = target.dataset.shift as ShiftId;
+      const rules = serverShifts.find((item) => item.shiftId === id);
+      if (!preview && !rules?.available) {
+        const reason = rules?.reasons[0];
+        selectedTheme = themeFor(id, rules);
+        modal = reason && errorModals[reason.code];
+        if (!modal) issue = { message: reason?.message ?? "Не удалось загрузить условия смены." };
+        render();
+        return;
+      }
       selectedBuildingId = undefined;
-      selectedTheme = themeFor(id, serverShifts.find((item) => item.shiftId === id));
+      selectedTheme = themeFor(id, rules);
       screen = "brief";
     } else if (action === "start") {
       if (!preview) startShift();
@@ -1279,7 +1297,9 @@ export function mountMatchThree() {
     event.preventDefault();
     void playMove(start.position, target);
   });
-  root.addEventListener("pointercancel", () => { swipeStart = undefined; });
+  const cancelSwipe = () => { swipeStart = undefined; };
+  root.addEventListener("pointercancel", cancelSwipe);
+  window.addEventListener("resize", cancelSwipe);
   root.addEventListener("keydown", (event) => {
     if (event.key !== "Tab" || result?.quiz.status !== "answered") return;
     const buttons = root.querySelectorAll<HTMLButtonElement>(".m3-answer button");
@@ -1292,11 +1312,13 @@ export function mountMatchThree() {
   });
   // Фиксированные состояния для визуальной проверки. В production ветка удаляется Vite.
   if (preview) {
+    publishWarehouse();
+    window.dispatchEvent(new CustomEvent("island:economy", { detail: { metrics: { happiness: 82 } } }));
     window.addEventListener("match3:preview", (event) => {
       const fixture = (event as CustomEvent<{
         theme: ShiftId; night: boolean; screen: Screen; modal?: Modal;
         board?: (ChipId | "digRock")[][]; moves?: number; collected?: number; depth?: number;
-        charges?: number; lightningEnabled?: boolean; armed?: boolean; selected?: Position; hint?: Position[]; lightningYield?: number; moveYield?: number;
+        charges?: number; lightningEnabled?: boolean; armed?: boolean; selected?: Position; hint?: Position[];
         clearing?: Position[]; stock?: number; won?: boolean; question?: Match3Question; answer?: Match3Answer;
         wet?: WetProgress; drain?: DrainResult;
       }>).detail;
@@ -1320,8 +1342,6 @@ export function mountMatchThree() {
         lightningArmed: fixture.armed ?? false,
         wet: fixture.wet,
       };
-      lastLightningYield = fixture.lightningYield;
-      lastMoveYield = fixture.moveYield;
       selected = fixture.selected;
       hint = fixture.hint ?? [];
       clearing = fixture.clearing ?? [];
@@ -1330,7 +1350,7 @@ export function mountMatchThree() {
       swapping = undefined;
       boardPhase = undefined;
       if (fixture.theme !== "dig") {
-        warehouse = { ...warehouse, [resources[fixture.theme]]: { amount: fixture.stock ?? 120, limit: 200 } };
+        warehouse = { ...previewWarehouse, [resources[fixture.theme]]: { amount: fixture.stock ?? 120, limit: 200 } };
       }
       const reward = resultReward(fixture.won ? selectedTheme.goal : (fixture.collected ?? 0), selectedTheme);
       result = fixture.screen === "result" ? {
@@ -1346,8 +1366,7 @@ export function mountMatchThree() {
       root.scrollTop = 0;
     });
   }
-  publishWarehouse();
   render();
-  if (!preview) void perform(loadState);
+  if (!preview) initialLoad = perform(loadState).finally(() => { initialLoad = undefined; });
   return (id: ShiftId, buildingId?: string) => open(false, id, buildingId);
 }

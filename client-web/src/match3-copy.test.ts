@@ -11,6 +11,12 @@ test.each([
   expect(shiftMovesDescription({ assignedWorkers, moveBreakdown: { base, forest, happiness } })).toBe(expected);
 });
 
+test("отделяет бонус агронома от бонуса счастья", () => {
+  expect(shiftMovesDescription({
+    assignedWorkers: 1, moveBreakdown: { base: 15, forest: 0, happiness: 2, agronomist: 2 },
+  })).toBe("1 работник: 15 базовых ходов. Агроном даёт ещё 2. Счастье даёт ещё 2.");
+});
+
 test("показывает число работников при ответе прежней версии API", () => {
   expect(shiftMovesDescription({ assignedWorkers: 2 })).toBe("2 работника");
 });

@@ -2,7 +2,7 @@ import type { Board, ChipId, ShiftId } from "./match3";
 import type { WetProgress } from "./drainage";
 import type { Axial } from "./hex";
 import type { Metrics } from "./island-api";
-import { gameRequest as request, withGuestWorld } from "./game-api";
+import { gameRequest as request } from "./game-api";
 export { GameApiError as Match3ApiError } from "./game-api";
 export { newGameId as newMatch3RunId } from "./game-api";
 
@@ -26,6 +26,7 @@ export interface ShiftView {
     base: number;
     forest: number;
     happiness: number;
+    agronomist?: number;
   };
   charges: number;
   assignedWorkers: number;
@@ -123,7 +124,7 @@ const prefix = "/game/match3";
 export const match3Api = {
   state(buildingId?: string) {
     const query = buildingId ? "?building_id=" + encodeURIComponent(buildingId) : "";
-    return withGuestWorld(() => request<Match3State>(prefix + "/state" + query));
+    return request<Match3State>(prefix + "/state" + query);
   },
   startBuilding(shiftId: ShiftId, buildingId: string, key: string) {
     return request<Match3Run>(prefix + "/runs", { shiftId, buildingId }, key);

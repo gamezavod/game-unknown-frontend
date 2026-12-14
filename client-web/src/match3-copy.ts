@@ -19,9 +19,10 @@ export function shiftMovesDescription({
   const workers = workersLabel(assignedWorkers);
   if (!moveBreakdown) return workers;
 
-  const { base, forest, happiness } = moveBreakdown;
+  const { base, forest, happiness, agronomist } = moveBreakdown;
   const baseLabel = plural.select(base) === "one" ? "базовый" : "базовых";
   const summary = `${workers}: ${base} ${baseLabel} ${movesLabel(base)}.`;
+  if (agronomist) return `${summary} Агроном даёт ещё ${agronomist}.${happiness ? ` Счастье даёт ещё ${happiness}.` : ""}`;
   if (forest && happiness) return `${summary} Лес по соседству и счастье дают ещё ${forest + happiness}.`;
   if (forest) return `${summary} Лес по соседству даёт ещё ${forest}.`;
   if (happiness) return `${summary} Счастье даёт ещё ${happiness}.`;

@@ -6,7 +6,8 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#b8d2ce" />
+    <meta name="theme-color" content="#d4dbd8" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/ui/penpot-flood/island.png" type="image/png" />
     <title>Свой остров — Первый берег</title>
@@ -23,12 +24,12 @@
         <div class="home-game" id="home-game">
           <section class="home-hud" aria-label="Ресурсы острова">
             <div class="home-resources">
-              <div class="home-resource"><img data-home-icon="wood" alt="" /><small>Дерево</small><div class="home-resource-amount"><b data-home-resource="wood">120</b><span>/ 200</span></div></div>
-              <div class="home-resource"><img data-home-icon="food" alt="" /><small>Еда</small><div class="home-resource-amount"><b data-home-resource="food">80</b><span>/ 200</span></div></div>
-              <div class="home-resource"><img data-home-icon="stone" alt="" /><small>Камень</small><div class="home-resource-amount"><b data-home-resource="stone">60</b><span>/ 200</span></div></div>
-              <div class="home-resource"><img data-home-icon="iron" alt="" /><small>Железо</small><div class="home-resource-amount"><b data-home-resource="iron">0</b><span>/ 200</span></div></div>
+              <div class="home-resource"><img data-home-icon="wood" alt="" /><small>Дерево</small><div class="home-resource-amount"><b data-home-resource="wood">—</b><span></span></div></div>
+              <div class="home-resource"><img data-home-icon="food" alt="" /><small>Еда</small><div class="home-resource-amount"><b data-home-resource="food">—</b><span></span></div></div>
+              <div class="home-resource"><img data-home-icon="stone" alt="" /><small>Камень</small><div class="home-resource-amount"><b data-home-resource="stone">—</b><span></span></div></div>
+              <div class="home-resource"><img data-home-icon="iron" alt="" /><small>Железо</small><div class="home-resource-amount"><b data-home-resource="iron">—</b><span></span></div></div>
             </div>
-            <div class="home-happiness"><img data-home-icon="happy" alt="" /><div><span>Счастье <small>Жителям хорошо</small></span><i><em></em></i></div><b>82 <small>/ 100</small></b></div>
+            <div class="home-happiness"><img data-home-icon="happy" alt="" /><div><span>Счастье <small></small></span><i><em></em></i></div><b>— <small>/ 100</small></b></div>
           </section>
           <div class="home-shift-actions">
             <button type="button" id="open-drain" class="home-shifts" hidden><img data-home-icon="wave" alt="" /><span><b data-flood-title></b><small data-flood-action>Начать смену по осушению</small></span></button>
@@ -101,6 +102,14 @@
       Открываем ваш остров<span>Загружаем берег, лес и маленькие дома…</span>
     </div>
     <div id="error" role="alert" hidden></div>
+    <dialog id="game-account" aria-labelledby="account-heading" aria-describedby="account-message">
+      <img src="/ui/penpot-flood/island.png" width="72" height="72" alt="" />
+      <h1 id="account-heading">Войди в GameZavod</h1>
+      <p id="account-message">Войди на сайте и вернись в игру. Твой остров будет доступен на любом устройстве.</p>
+      <a href="https://gamezavod.com/" target="_blank" rel="noopener noreferrer">Открыть GameZavod</a>
+      <button type="button">Проверить ещё раз</button>
+    </dialog>
+    <div id="app-status-bar" aria-hidden="true"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

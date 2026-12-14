@@ -2,12 +2,14 @@ import { demoSections, escapeText, islandApi, islandError, type Metrics, type Ob
 import { eventDays, firstDayEvent, metricIds, metrics, metricValue, overviewCopy, rankedIslands, type HistoryMode, type MetricId } from "./statistics-data";
 import { renderStatisticsPlot } from "./statistics-chart";
 import { syncBrowserTheme } from "./theme";
+import type { RatingEntry, RatingPage } from "./island-api";
+import { guestMap } from "./guest-map";
 
 type Section = "game" | "technology" | "settlement";
 type Screen = "overview" | "metric" | "rating" | "island" | "visit" | "visit-west";
 type Action = "back" | "rating" | "island" | "visit" | "visit-west" | "help";
 
-const artRoot = "/ui/penpot-statistics";
+const artRoot = `${import.meta.env.BASE_URL}ui/penpot-statistics`;
 const days = [1, 2, 3, 4, 5, 6, 7];
 const featuredIsland = rankedIslands[0].name;
 const graphHelpTitle = "События помогают понять изменения";
@@ -25,10 +27,11 @@ function title(copy: string) {
   return `<h1 id="statistics-title" tabindex="-1">${copy}</h1>`;
 }
 
-function titleDetail(copy: string, help = false) {
+function titleDetail(copy: string, help = false, controls = "") {
   return `<header class="statistics-detail-header">
       ${actionButton("", "back", "statistics-back", "Назад")}
       ${title(copy)}
+      ${controls}
       ${help ? actionButton("", "help", "statistics-info", "Справка по показателю") : ""}
     </header>`;
 }
@@ -48,7 +51,7 @@ interface MetricCardData {
 function overviewCard(id: MetricId, mode: HistoryMode, live?: MetricCardData) {
   const metric = metrics[id];
   if (mode === "empty") return `<section class="statistics-empty-card">
-    <h2>${metric.title}</h2><strong>—</strong><p>Первые измерения появятся после игрового дня.</p>
+    <h2>${metric.title}</h2><strong>—</strong><p>${metric.legend ?? "Выработка и потребление энергии"}</p>
   </section>`;
   const first = mode === "first-day";
   return `<button type="button" class="statistics-metric statistics-metric--${id}" data-stat-metric="${id}">
@@ -68,7 +71,7 @@ function overviewHeading(rating = false) {
 
 function emptyOverview() {
   return `<div class="statistics-empty">
-    <p>Поиграй на острове: история начнётся<br>после первого игрового дня.</p>
+    <p>История появится в конце первого игрового дня.</p>
     <button type="button" class="statistics-primary" data-stat-section="game">Вернуться на остров</button>
   </div>`;
 }
@@ -112,36 +115,52 @@ function metricDetail(id: MetricId, day: number, mode: HistoryMode) {
       <p>${insight}</p><button type="button" data-stat-section="${metric.destination}">${metric.action}</button></section>`;
 }
 
-function ranking() {
-  return `${titleDetail("Рейтинг островов")}
-    <p class="statistics-rating-note">Выбери остров, чтобы отправиться в гости.</p>
-    <div class="statistics-archipelago">${themedArt("archipelago", "statistics-archipelago-art")}
-      <ol>${rankedIslands.map(({ name, player, residents, x, y }, i) => {
+function ranking(board?: RatingPage) {
+  const own = board?.own;
+  const count = board?.entries.length ?? rankedIslands.length;
+  const size = count <= 2 ? 166 : count <= 4 ? 341 : 525;
+  const pagination = board && board.pages > 1 ? `<nav class="rating-pages" aria-label="Страницы рейтинга">
+    <button aria-label="Предыдущая страница" data-page="${board.page - 1}" ${board.page === 1 ? "disabled" : ""}>‹</button>
+    <span>${board.page} / ${board.pages}</span>
+    <button aria-label="Следующая страница" data-page="${board.page + 1}" ${board.page >= board.pages ? "disabled" : ""}>›</button></nav>` : "";
+  return `${titleDetail("Рейтинг островов", false, pagination)}
+    <p class="statistics-rating-note">${board?.total === 1 ? "Пока здесь только твой остров." : "Выбери остров, чтобы отправиться в гости."}</p>
+    <div class="statistics-archipelago" style="min-height:${size}px">${themedArt("archipelago", "statistics-archipelago-art")}
+      <ol>${rankedIslands.slice(0, count).map(({ name, player, residents, x, y }, i) => {
+        const item = board?.entries[i];
+        const mine = item && item.id === own?.id;
         const style = `--island-left:${x / 370 * 100}%;--island-top:${y}px`;
         const content = `${themedArt(`island-${i + 1}`, "statistics-island-art")}
-          <span class="statistics-island-tag"><strong>${i + 1}</strong><span><b>${name}</b><small>${player} · ${residents} жит.</small></span></span>`;
+          <span class="statistics-island-tag"><strong>${item?.rank ?? i + 1}</strong><span>
+            <b>${escapeText(item?.name ?? name)}</b>
+            <small>${item ? `${mine ? "Ты · " : ""}${item.score} очк.` : `${escapeText(player)} · ${residents} жит.`}</small>
+          </span></span>`;
+        if (item) return `<li style="${style}"><button class="statistics-island-link" type="button"
+          aria-label="${item.rank}. ${escapeText(item.name)}, ${mine ? "твой остров" : escapeText(item.player)}, ${item.score} очк."
+          ${mine ? 'data-stat-section="game"' : `data-island-index="${i}"`}>${content}</button></li>`;
         return `<li style="${style}">${i === 0 ? actionButton(content, "island", "statistics-island-link") : content}</li>`;
       }).join("")}</ol>
     </div>
-    <section class="statistics-rank"><h2>Твоя позиция</h2><div><strong>24</strong>
-      <span><b>Твой остров</b><small>Игровой день 7</small></span><b>18</b></div></section>`;
+    <section class="statistics-rank"><h2>Твоя позиция</h2>${board ? '<button type="button" class="statistics-info rating-info" aria-label="Как начисляют очки" data-rating-info></button>' : ""}<div><strong>${own?.rank ?? 24}</strong>
+      <span><b>${own ? escapeText(own.name) : "Твой остров"}</b><small>Игровой день ${own?.day ?? 7}</small></span>
+      <b>${own ? own.score + " очк." : "18"}</b></div></section>`;
 }
 
-function island() {
-  return `${titleDetail(featuredIsland)}
-    <p class="statistics-island-owner">Остров игрока Лис · 1-е место</p>
-    <figure class="statistics-island-map"><img src="${artRoot}/island-map.png" width="1170" height="2532" alt="Карта Фонарного мыса"></figure>
+function island(item?: RatingEntry) {
+  return `${titleDetail(escapeText(item?.name ?? featuredIsland))}
+    <p class="statistics-island-owner">Остров игрока ${escapeText(item?.player ?? "Лис")} · ${item?.rank ?? 1}-е место</p>
+    <figure class="statistics-island-map">${item ? "" : `<img src="${artRoot}/island-map.png" width="1170" height="2532" alt="Карта Фонарного мыса">`}</figure>
     ${actionButton("Посетить остров", "visit", "statistics-primary statistics-visit-action")}
     <section class="statistics-island-metrics"><h2>Показатели острова</h2>
-      <dl>${[["Жители", "64", "population"], ["Счастье", "92 / 100", "happiness"], ["Постройки", "22", "buildings"]].map(([label, value, art]) =>
+      <dl>${[["Жители", item?.population ?? 64, "population"], ["Счастье", (item?.happiness ?? 92) + " / 100", "happiness"], ["Постройки", item?.buildings ?? 22, "buildings"]].map(([label, value, art]) =>
         `<div><dt>${label}${themedArt(`island-metric-${art}`, "statistics-island-metric-icon")}</dt><dd>${value}</dd></div>`).join("")}</dl></section>`;
 }
 
-function visit(west: boolean) {
+function visit(west: boolean, item?: RatingEntry) {
   return `<div class="statistics-guest" data-coast="${west ? "west" : "settlement"}">
-    <img class="statistics-guest-map" src="${artRoot}/island-map.png" width="1170" height="2532"
-      alt="${west ? "Западный берег Фонарного мыса" : "Поселение Фонарного мыса"}">
-    <div class="statistics-guest-heading">${titleDetail(featuredIsland)}<p>Гостевой визит</p></div>
+    ${item ? '<div class="guest-viewport"></div>' : `<img class="statistics-guest-map" src="${artRoot}/island-map.png" width="1170" height="2532"
+      alt="${west ? "Западный берег Фонарного мыса" : "Поселение Фонарного мыса"}">`}
+    <div class="statistics-guest-heading">${titleDetail(escapeText(item?.name ?? featuredIsland))}<p>Гостевой визит</p></div>
     <div class="statistics-guest-tabs" role="group" aria-label="Участки острова">
       <button type="button" aria-pressed="${!west}" data-stat-action="visit">Поселение</button>
       <button type="button" aria-pressed="${west}" data-stat-action="visit-west">Западный берег</button>
@@ -181,7 +200,6 @@ export function mountStatistics(root: HTMLElement, openSection: (section: Sectio
 
   function showNotification(visible: boolean) {
     notification.hidden = !visible;
-    document.body.classList.toggle("statistics-alert-unread", visible);
   }
 
   function display(next: Screen, focus = "#statistics-title", preserveScroll = false) {
@@ -247,7 +265,7 @@ export function mountStatistics(root: HTMLElement, openSection: (section: Sectio
   }
 
   showNotification(preview === "alert");
-  return { open() { showNotification(false); display("overview"); } };
+  return { open() { showNotification(false); display("overview"); }, close() {} };
 }
 
 function valueOf(metric: MetricId, values: Metrics) {
@@ -289,6 +307,11 @@ function livePlot(metric: MetricId, days: Observation[], day: number, compact: b
 
 function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) => void) {
   let state: StatisticsState | undefined;
+  let board: RatingPage | undefined;
+  let target: RatingEntry | undefined;
+  let map: Awaited<ReturnType<typeof guestMap>> | undefined;
+  let socialView: "rating" | "island" | "visit" | "visit-west" | undefined;
+  let revision = 0;
   let selected: MetricId | undefined;
   let day = 1;
   let busy = false;
@@ -296,7 +319,6 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
   const notification = document.querySelector<HTMLElement>(".statistics-notification")!;
   function showBadge(unread: boolean) {
     notification.hidden = !unread;
-    document.body.classList.toggle("statistics-alert-unread", unread);
   }
   function contents() {
     if (!state) return '<header class="statistics-heading">' + title("Статистика") + "</header>" +
@@ -336,7 +358,7 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
     const notice = first
       ? actionButton("Первый день — история острова начинается.", "help", "statistics-notice")
       : alert ? `<button type="button" class="statistics-notice statistics-notice--alert" data-stat-metric="${alerts[alert.code]}">${escapeText(alert.text)}</button>` : "";
-    return overviewHeading() + time + notice +
+    return overviewHeading(true) + time + notice +
       '<div class="statistics-metrics">' + metricIds.map(id => {
         if (!latest) return overviewCard(id, "empty");
         const difference = valueOf(id, latest.metrics) - valueOf(id, days[0].metrics);
@@ -358,6 +380,69 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
       (error ? '<p role="alert">' + escapeText(error) + "</p>" : "") + "</div>";
     root.setAttribute("aria-busy", String(busy));
     if (state) showBadge(state.unreadDay !== null);
+    syncBrowserTheme();
+  }
+
+  function closeVisit() {
+    revision++;
+    map?.dispose();
+    map = undefined;
+    target = undefined;
+    socialView = undefined;
+  }
+
+  function showSocial(view: NonNullable<typeof socialView>, message?: string) {
+    socialView = view;
+    root.dataset.view = view;
+    root.setAttribute("aria-busy", String(!!message));
+    if (message) {
+      root.innerHTML = titleDetail(view === "rating" ? "Рейтинг островов" : "Гостевой визит") +
+        `<p role="status">${message}</p>`;
+    } else if (view === "rating") {
+      root.innerHTML = themedArt("ocean", "statistics-ocean") +
+        `<div class="statistics-screen">${ranking(board)}</div>`;
+    } else if (view === "island") {
+      root.innerHTML = `<div class="statistics-screen">${island(target)}</div>`;
+      map!.attach(root.querySelector(".statistics-island-map")!, "overview");
+    } else {
+      root.innerHTML = visit(view === "visit-west", target);
+      map!.attach(root.querySelector(".guest-viewport")!, view);
+    }
+    root.scrollTop = 0;
+    root.querySelector<HTMLElement>("#statistics-title")?.focus({ preventScroll: true });
+    syncBrowserTheme();
+  }
+
+  async function loadSocial(request: { page: number } | { id: string }) {
+    const current = ++revision;
+    const view = "page" in request ? "rating" : "island";
+    showSocial(view, view === "rating" ? "Загружаем рейтинг…" : "Открываем карту…");
+    try {
+      if ("page" in request) {
+        const result = await islandApi.rating(request.page);
+        if (revision !== current) return;
+        board = result;
+      } else {
+        const result = await islandApi.visit(request.id);
+        if (revision !== current) return;
+        const scene = await guestMap(result);
+        if (revision !== current) return scene.dispose();
+        target = result.island;
+        map = scene;
+      }
+      showSocial(view);
+    } catch {
+      if (revision !== current) return;
+      map?.dispose();
+      map = undefined;
+      showSocial(view, view === "rating" ? "Не удалось загрузить рейтинг." : "Остров временно недоступен.");
+      root.setAttribute("aria-busy", "false");
+      const retry = document.createElement("button");
+      retry.className = "statistics-primary";
+      retry.textContent = "Повторить";
+      retry.onclick = () => void loadSocial(request);
+      root.append(retry);
+    }
   }
 
   async function load() {
@@ -376,7 +461,7 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
       error = islandError(failure);
     } finally {
       busy = false;
-      display();
+      if (!socialView) display();
     }
   }
 
@@ -385,6 +470,36 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
     if (!button || button.disabled) return;
     const { statSection, statMetric, statDay, statAction } = button.dataset;
     if (statSection) return openSection(statSection as Section);
+    if (statAction === "rating") return void loadSocial({ page: 1 });
+    if (button.hasAttribute("data-rating-info")) {
+      const dialog = document.createElement("dialog");
+      dialog.className = "statistics-help";
+      dialog.setAttribute("aria-labelledby", "rating-help-title");
+      dialog.innerHTML = `<h2 id="rating-help-title">Как начисляют очки</h2>
+        <p>Чем больше жителей и выше их счастье, тем больше очков. Загрязнение снижает результат.</p>
+        <p>Очки = жители × счастье × (200 − загрязнение) / 2000. Результат округляется до целого.</p>
+        <form method="dialog"><button class="statistics-primary">Понятно</button></form>`;
+      dialog.onclose = () => dialog.remove();
+      root.append(dialog);
+      dialog.showModal();
+      return;
+    }
+    if (button.dataset.page) return void loadSocial({ page: Number(button.dataset.page) });
+    if (button.dataset.islandIndex !== undefined) {
+      const entry = board?.entries[Number(button.dataset.islandIndex)];
+      if (entry) void loadSocial({ id: entry.id });
+      return;
+    }
+    if (statAction === "visit" || statAction === "visit-west") return showSocial(statAction);
+    if (statAction === "back" && socialView) {
+      if (socialView === "visit" || socialView === "visit-west") return showSocial("island");
+      const backToRating = socialView === "island" && board;
+      closeVisit();
+      if (backToRating) return showSocial("rating");
+      display();
+      root.scrollTop = 0;
+      return;
+    }
     if (statMetric) {
       selected = statMetric as MetricId;
       day = state?.days.at(-1)?.day ?? 1;
@@ -397,5 +512,13 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
     display();
     root.querySelector<HTMLElement>(statDay ? '[data-stat-day="' + day + '"]' : "#statistics-title")?.focus({ preventScroll: true });
   });
-  return { open() { selected = undefined; root.scrollTop = 0; void load(); } };
+  return {
+    open() {
+      closeVisit();
+      selected = undefined;
+      root.scrollTop = 0;
+      void load();
+    },
+    close: closeVisit,
+  };
 }

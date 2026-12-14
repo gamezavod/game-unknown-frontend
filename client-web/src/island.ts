@@ -2,6 +2,7 @@ import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { axialToWorld, hexDirections } from "./hex";
 import { createFloodOverlay } from "./flood-overlay";
+import { fitStructure, makeStructure } from "./structure-models";
 import { canSelectCell } from "./selection";
 import { forestLayout, mountainLayout } from "./scenery";
 import { isWaterTerrain, mapBounds, type Cell, type Building, type StructureType } from "./map-data";
@@ -16,6 +17,11 @@ const buildingModels: Record<Building, string> = {
 };
 const structureModels: Partial<Record<StructureType, string>> = {
   waterworks: "buildings/red/building_well_red",
+  residence: "buildings/red/building_castle_red",
+  mine: "buildings/red/building_mine_red",
+  coal: "buildings/red/building_blacksmith_red",
+  wind: "buildings/red/building_windmill_red",
+  hydro: "buildings/red/building_watermill_red",
 };
 const rockModels = [
   "mountain_A_grass",
@@ -48,7 +54,7 @@ function loadModel(path: string) {
   return cached;
 }
 function decorationPath(c: Cell) {
-  if (c.building) return (c.structureType && structureModels[c.structureType]) ?? buildingModels[c.building];
+  if (c.building) return buildingModels[c.building];
   return c.type === "rock"
     ? `decoration/nature/${rockModels[c.variant ?? 0]}`
     : undefined;
@@ -64,10 +70,18 @@ export async function createIsland(cells: Cell[]) {
     "decoration/nature/tree_single_B",
   ]);
   for (const c of cells) {
-    const path = decorationPath(c);
+    const path = c.structureType && c.structureType !== c.building ? structureModels[c.structureType] : decorationPath(c);
     if (path) paths.add(path);
   }
   const models = new Map(await Promise.all([...paths].map(async (path) => [path, await loadModel(path)] as const)));
+  const structures = new Map<StructureType, T.Object3D>();
+  for (const { structureType: type } of cells) {
+    if (!type || structures.has(type)) continue;
+    const path = structureModels[type];
+    const model = path ? models.get(path)!.clone(true) : makeStructure(type);
+    if (!model) continue;
+    structures.set(type, fitStructure(model, HEX_RADIUS));
+  }
   const scale = HEX_RADIUS / (2 / Math.sqrt(3));
   const settlement = cells
     .filter((c) => c.building)
@@ -164,7 +178,7 @@ export async function createIsland(cells: Cell[]) {
           decoration.add(model);
         }
       } else {
-        const path = decorationPath(cell);
+        const path = cell.structureType && structures.has(cell.structureType) ? undefined : decorationPath(cell);
         if (path) {
           const prop = models.get(path)!.clone(true),
             mountain = mountains.get(`${cell.q},${cell.r}`);
@@ -189,6 +203,12 @@ export async function createIsland(cells: Cell[]) {
         }
       }
       if (cell.flooded) flooding?.addSurface(cell, tile, decoration);
+    }
+    const structure = cell.structureType && structures.get(cell.structureType);
+    if (structure) {
+      const prop = structure.clone(true);
+      prop.rotation.y = T.MathUtils.degToRad(cell.rotation ?? 0);
+      tile.add(prop);
     }
     if (opened && !water && cell.type !== "fog") {
       // Тёмный скальный фундамент и два слоя грунта под тонкой травяной шапкой.

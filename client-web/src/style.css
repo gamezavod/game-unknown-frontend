@@ -1,17 +1,44 @@
 :root {
+  height: 100%;
+  overflow: hidden;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   font-family: "Segoe UI", Arial, sans-serif;
   color: #314332;
   color-scheme: light;
-  /* iOS 26 paints the status-bar safe area from the document background. */
-  background: #b8d2ce;
+  background: #d4dbd8;
   font-synthesis: none;
 }
 * {
   box-sizing: border-box;
 }
 body {
+  position: relative;
+  background-color: inherit;
+  height: 100%;
+  height: 100dvh;
   margin: 0;
   overflow: hidden;
+}
+@media (prefers-color-scheme: dark) {
+  :root { background-color: #8fa5b1; }
+}
+#app-status-bar { display: none; }
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  /* WebKit берёт цвет системной строки из фона фиксированного элемента.
+     Внутри него нет текста, поэтому поверх игры ничего не рисуется. */
+  .ios-web-app #app-status-bar {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    height: 44px;
+    z-index: 2147483647;
+    pointer-events: none;
+    background-color: inherit;
+    -webkit-background-clip: text;
+    background-clip: text;
+  }
+  .ios-web-app #app-status-bar.refresh-edge { top: 6px; }
 }
 body.match3-open { background: #f1f5ef; }
 /* Do not leave the canvas or the Home HUD in the iOS compositor behind a shift. */
@@ -37,7 +64,7 @@ canvas:focus-visible {
   outline-offset: 4px;
 }
 #scene {
-  position: fixed;
+  position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
@@ -423,7 +450,7 @@ select {
    навигация снизу. Карта остается живым canvas под этим интерфейсом. */
 #view-tools { display: none; }
 #home-ui {
-  position: fixed;
+  position: absolute;
   z-index: 9;
   inset: 0;
   pointer-events: none;
@@ -435,9 +462,9 @@ select {
   display: flex;
   flex-direction: column;
   width: min(402px, 100%);
-  min-height: 100dvh;
+  height: 100%;
   margin: 0 auto;
-  padding: max(14px, calc(env(safe-area-inset-top) + 14px)) 16px max(16px, calc(env(safe-area-inset-bottom) + 12px));
+  padding: calc(env(safe-area-inset-top) + 14px) 16px max(16px, calc(env(safe-area-inset-bottom) + 12px));
 }
 .home-hud,
 .home-shifts,
@@ -494,7 +521,7 @@ select {
 .home-happiness span:not(.home-art) { display: block; color: #183d33; font: 700 12px/1.1 "Inter Tight Variable", Inter, sans-serif; }
 .home-happiness span small { margin-left: 4px; color: #60776f; font: 500 10px/1 "Inter Tight Variable", Inter, sans-serif; }
 .home-happiness i { display: block; height: 6px; margin-top: 8px; overflow: visible; border-radius: 6px; background: linear-gradient(90deg, #e68173, #e2c467 42%, #76b77e 68%, #1d9b70); }
-.home-happiness em { position: relative; display: block; width: 82%; height: 100%; }
+.home-happiness em { position: relative; display: block; width: 0; height: 100%; }
 .home-happiness em::after { position: absolute; top: -3px; right: -3px; width: 6px; height: 12px; border: 1px solid #fff; border-radius: 2px; background: #568a67; content: ""; }
 .home-happiness > b { color: #183d33; font: 700 20px/1 "Inter Tight Variable", Inter, sans-serif; white-space: nowrap; }
 .home-happiness > b small { color: #60776f; font: 500 11px/1 "Inter Tight Variable", Inter, sans-serif; }
@@ -518,31 +545,8 @@ select {
 .home-shifts small { display: block; }
 .home-shifts b { font: 700 14px/1.2 "Inter Tight Variable", Inter, sans-serif; }
 .home-shifts small { margin-top: 2px; color: #60776f; font: 500 12px/1.2 "Inter Tight Variable", Inter, sans-serif; }
-.home-nav {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  min-height: 64px;
-  margin-top: 16px;
-  padding: 6px;
-  border-radius: 26px;
-  background: #f3f8f4e8;
-  box-shadow: 0 8px 24px #06313b1c;
-}
-.home-nav button {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 2px;
-  border: 0;
-  border-radius: 20px;
-  background: transparent;
-  color: #60776f;
-  font: 600 10px/1.2 "Inter Tight Variable", Inter, sans-serif;
-}
-.home-nav button[aria-current="page"] { background: #ddf3e5; color: #14795c; }
-.home-nav button .home-art { width: 24px; height: 24px; object-fit: contain; }
 #match3 {
-  position: fixed;
+  position: absolute;
   z-index: 2147483647;
   inset: 0;
   min-height: 100svh;
@@ -591,8 +595,7 @@ select {
 .m3-header p,
 .m3-screen small,
 .m3-screen .m3-lead,
-.m3-note,
-.m3-field-note {
+.m3-note {
   color: #60776f;
   font: 500 12px/1.2 "Inter Tight Variable", Inter, "Segoe UI", Arial, sans-serif;
 }
@@ -712,14 +715,15 @@ select {
 .m3-chip.is-swapping,
 .m3-chip.is-returning { position: relative; z-index: 2; will-change: transform; }
 .m3-chip.is-swapping { animation: m3-swap 180ms cubic-bezier(.2,.8,.2,1) both; }
-.m3-chip.is-returning { animation: m3-swap 160ms cubic-bezier(.55,0,.8,.4) both; }
+.m3-chip.is-returning { animation: m3-return 160ms cubic-bezier(.55,0,.8,.4) both; }
 .m3-chip.is-clearing { animation: m3-clear 180ms cubic-bezier(.2,.7,.35,1) forwards; }
 .m3-chip.is-dropping { animation: m3-drop 240ms cubic-bezier(.18,.78,.24,1) both; animation-delay: var(--drop-delay, 0ms); }
 @keyframes m3-hint { from { transform: scale(0.94); } to { transform: scale(1.03); } }
 @keyframes m3-invalid { 0%,100% { transform: translateX(0); } 30% { transform: translateX(-7px); } 70% { transform: translateX(7px); } }
+@keyframes m3-return { to { transform: translate(var(--swap-x), var(--swap-y)); } }
 @keyframes m3-swap { to { transform: translate(var(--swap-x), var(--swap-y)); } }
 @keyframes m3-clear { 35% { transform: scale(1.1); filter: brightness(1.18); } to { transform: scale(.12) rotate(10deg); opacity: 0; } }
-@keyframes m3-drop { from { opacity: 0; transform: translateY(-34px) scale(.86); } 70% { opacity: 1; transform: translateY(3px) scale(1.025); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes m3-drop { from { opacity: .65; transform: translateY(-18px) scale(.94); } 70% { opacity: 1; transform: translateY(3px) scale(1.025); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .m3-modal-backdrop { position: fixed; z-index: 2; inset: 0; display: grid; align-items: end; padding: 18px; background: #163e3699; }
 .m3-modal { width: min(100%, 370px); margin: 0 auto; padding: 23px 20px max(20px, env(safe-area-inset-bottom)); border-radius: 23px; background: #f8faf3; text-align: left; box-shadow: 0 -8px 30px #112b2422; }
 .m3-modal h2 { margin-top: 0; color: #183d33; font: 700 19px/1.2 "Inter Tight Variable", Inter, sans-serif; }

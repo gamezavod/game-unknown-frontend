@@ -1,9 +1,46 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { floodDemoFogPreview, floodDemoSave } from "./flood-demo";
 import { hexKey } from "./hex";
 import type { Cell } from "./map-data";
 import { canSelectCell } from "./selection";
-import { renderCells } from "./world-api";
+import { canChangeForest, forestAction, renderCells, worldApi } from "./world-api";
+
+const meadow: Cell = { q: 1, r: -2, type: "grass", state: "visible", height: 1 };
+
+test("лес доступен только на свободных открытых участках", () => {
+  expect(forestAction(meadow)).toBe("plantForest");
+  expect(forestAction({ ...meadow, type: "forest" })).toBe("chopForest");
+  for (const field of [
+    { sapling: true }, { flooded: true }, { state: "unexplored" }, { type: "river" }, { building: "farm" },
+  ] as Partial<Cell>[]) expect(forestAction({ ...meadow, ...field })).toBeUndefined();
+  expect(canChangeForest({
+    serverSavedAt: 1, cells: [meadow], saplings: [{ ...meadow, plantedAt: 1, growthDurationMs: 60000 }],
+  }, meadow, "plantForest")).toBe(false);
+});
+
+test.each([true, false])("после конфликта версий повторяет посадку лишь на свободном лугу (%s)", async free => {
+  const saved = (serverSavedAt: number, saplings: object[]) => Response.json({
+    serverSavedAt, data: JSON.stringify({ schemaVersion: 2, progress: { world: { cells: [meadow] }, saplings } }),
+  });
+  const sapling = { q: 1, r: -2, plantedAt: 1, growthDurationMs: 60000 };
+  const current = await saved(2, free ? [] : [sapling]).json();
+  const request = vi.fn()
+    .mockResolvedValueOnce(Response.json({ current }, { status: 409 }))
+    .mockResolvedValueOnce(saved(3, [sapling]));
+  vi.stubGlobal("location", { origin: "http://localhost" });
+  vi.stubGlobal("fetch", request);
+  try {
+    const result = await worldApi.changeForest({ serverSavedAt: 1, cells: [meadow], saplings: [] }, meadow, "plantForest");
+    expect(result.changed).toBe(free);
+    expect(request).toHaveBeenCalledTimes(free ? 2 : 1);
+    expect(result.world.saplings).toEqual([sapling]);
+    if (free) expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({
+      expectedServerSavedAt: 2, action: { type: "plantForest", position: { q: 1, r: -2 } },
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 test("туман не добавляет геометрию закрытых клеток, открытые участки рисуются один раз", () => {
   const home: Cell = { q: 0, r: 0, type: "grass", state: "visible", height: 1.45 };

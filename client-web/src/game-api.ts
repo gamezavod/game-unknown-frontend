@@ -1,8 +1,11 @@
+import { gameAuthorization, showAccountMessage } from "./game-account";
+
 export class GameApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
     readonly retryable: boolean,
+    readonly currentWorld?: unknown,
   ) {
     super(code);
   }
@@ -34,14 +37,18 @@ function demoPlayer() {
 }
 
 export async function gameRequest<T>(path: string, body?: object, key?: string): Promise<T> {
-  const url = floodDemo ? new URL(path, location.origin) : undefined;
-  url?.searchParams.set("player_id", demoPlayer());
+  const url = new URL(import.meta.env.BASE_URL + path.slice(1), location.origin);
+  if (floodDemo) url.searchParams.set("player_id", demoPlayer());
+  const authorization = gameAuthorization();
   let response: Response;
   try {
-    response = await fetch(url ?? path, {
+    response = await fetch(url, {
       method: body ? "POST" : "GET",
-      credentials: url ? "omit" : "same-origin",
+      mode: "same-origin",
+      redirect: "error",
+      credentials: floodDemo || authorization ? "omit" : "same-origin",
       headers: {
+        ...(authorization && { Authorization: authorization }),
         ...(body && { "Content-Type": "application/json" }),
         ...(key && { "Idempotency-Key": key }),
       },
@@ -53,9 +60,13 @@ export async function gameRequest<T>(path: string, body?: object, key?: string):
   }
   if (!response.ok) {
     const error = await response.json().catch(() => null);
+    if (response.status === 401 || response.status === 403 || error?.code === "auth_unavailable") {
+      showAccountMessage(response.status);
+    }
     const code = typeof error?.code === "string" ? error.code
       : response.status === 409 && Number.isFinite(error?.current?.serverSavedAt) ? "stale_world" : "api_error";
-    throw new GameApiError(response.status, code, response.status >= 500 || response.status === 408 || response.status === 429);
+    throw new GameApiError(response.status, code, response.status >= 500 || response.status === 408 || response.status === 429,
+      code === "stale_world" ? error?.current : undefined);
   }
   try {
     return await response.json() as T;
@@ -64,25 +75,9 @@ export async function gameRequest<T>(path: string, body?: object, key?: string):
   }
 }
 
-let openingSession: Promise<unknown> | undefined;
-
-async function openGuestWorld() {
+export async function openWorld<T>() {
   const body = floodDemo
     ? { initialSave: (await import("./flood-demo")).floodDemoSave() }
     : {};
-  return gameRequest<unknown>("/game/session", body);
-}
-
-/** Карта и смены могут открыться одновременно: cookie гостя назначается одним запросом. */
-export async function withGuestWorld<T>(load: () => Promise<T>): Promise<T> {
-  try {
-    return await load();
-  } catch (error) {
-    if (!(error instanceof GameApiError) || error.status !== 404) throw error;
-    openingSession ??= openGuestWorld().finally(() => {
-      openingSession = undefined;
-    });
-    await openingSession;
-    return load();
-  }
+  return gameRequest<T>("/game/session", body);
 }

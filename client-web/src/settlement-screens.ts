@@ -20,7 +20,7 @@ export interface SettlementBlock {
 
 export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, readonly SettlementBlock[]> = {
   Residents: [
-    { type: "heading", text: ["Поселение","Деревня"] },
+    { type: "heading", text: ["Поселение"] },
     { type: "tabs", text: ["Жители","Постройки"], gap: 12, nightHeight: 41 },
     { type: "population", text: ["18","/ 20 жителей","10 свободных\nработников","Деревня → Посёлок","18 / 25","Ещё 7 жителей до следующей ступени"], gap: 14, go: "Development" },
     { type: "section", text: ["Заявки","2"], gap: 14 },
@@ -30,7 +30,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
     { type: "resident", text: ["Лина · архитектор","Снижает стоимость построек"], gap: 8, icon: "lina", go: "Architect" },
   ],
   Buildings: [
-    { type: "heading", text: ["Поселение","Деревня"] },
+    { type: "heading", text: ["Поселение"] },
     { type: "tabs", text: ["Жители","Постройки"], gap: 12 },
     { type: "summary", text: ["9 построек · 8 работников"], gap: 14 },
     { type: "building", text: ["Склад","Дерево 120 / 200 · есть место"], gap: 12, icon: "warehouse", go: "Warehouse" },
@@ -44,7 +44,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   Development: [
     { type: "detail", text: ["Развитие острова"], go: "Residents" },
-    { type: "roadmap", text: ["01","Лагерь · пройден","Базовая добыча и первые дома","02","Деревня · сейчас","Вода, причал и исследования","03","Посёлок · дальше","Энергоснабжение, рудник и парк","04","Город","Досуг, школа и ГЭС","05","Эко-город","Чистый воздух и новые острова"], gap: 12 },
+    { type: "roadmap", text: ["01","Лагерь · пройден","Добыча, жильё и первые раскопки","02","Деревня · сейчас","Вода, рудник, угольная станция и парк","03","Посёлок · дальше","Энергия для растущего поселения","04","Город","Исследование ГЭС и освоение реки","05","Эко-город","Чистый воздух и счастливые жители"], gap: 12 },
     { type: "next", text: ["До посёлка — ещё 7 жителей","Население","18 / 25","В домах осталось 2 места.\nПострой дом, чтобы принять всех новосёлов.","Построить дом"], gap: 12, go: "HousePlan" },
     { type: "spacer" },
   ],
@@ -84,8 +84,8 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   Accepted: [
     { type: "detail", text: ["Новый житель"], go: "Residents" },
-    { type: "result", text: ["Марк приглашён!","Археолог поставит собственный лагерь. Резиденция и место в обычном доме ему не нужны."], gap: 24, height: 174 },
-    { type: "info", text: ["Новые возможности острова","В лагере можно исследовать соседние участки. Раскопки требуют еды в качестве провизии."], gap: 12, height: 93, nightHeight: 76 },
+    { type: "result", text: ["Марк приглашён!","Археолог готов к раскопкам. Резиденция и место в обычном доме ему не нужны."], gap: 24, height: 174 },
+    { type: "info", text: ["Новые возможности острова","Выбери «Раскопки» в рабочих сменах. Найди амфору, чтобы открыть соседний участок."], gap: 12, height: 93, nightHeight: 76 },
     { type: "spacer" },
     { type: "action", text: ["К жителям"], gap: 10, tone: "primary", go: "Residents" },
     { type: "action", text: ["На остров"], gap: 8, tone: "secondary", go: "game" },
@@ -98,7 +98,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   Workers2: [
     { type: "detail", text: ["Лесопилка"], go: "Buildings" },
-    { type: "profile", text: ["Л","Лесопилка","Добыча дерева","Работает"], gap: 12 },
+    { type: "profile", text: ["Лесопилка","Добыча дерева","Работает"], gap: 12 },
     { type: "workers", text: ["2 / 3","Свободно 10 жителей"], gap: 12 },
     { type: "condition", text: ["Работников в здании","2 / 3"], gap: 8 },
     { type: "condition", text: ["Ходов за смену","20"], gap: 8 },
@@ -109,7 +109,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   Workers0: [
     { type: "detail", text: ["Лесопилка"], go: "Buildings" },
-    { type: "profile", text: ["Л","Лесопилка","Добыча дерева","Нужны работники"], gap: 12 },
+    { type: "profile", text: ["Лесопилка","Добыча дерева","Нужны работники"], gap: 12 },
     { type: "workers", text: ["0 / 3","Свободно 12 жителей"], gap: 12 },
     { type: "condition", text: ["Работников в здании","0 / 3"], gap: 8 },
     { type: "condition", text: ["Ходов за смену","Недоступно"], gap: 8, tone: "warning" },
@@ -142,7 +142,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   HouseOn: [
     { type: "detail", text: ["Дом № 2"], go: "Buildings" },
-    { type: "profile", text: ["Д","Дом № 2","8 жителей · 10 мест","2 места свободно"], gap: 12 },
+    { type: "profile", text: ["Дом № 2","8 жителей · 10 мест","2 места свободно"], gap: 12 },
     { type: "switch", text: ["Принимать жителей","Заселение разрешено"], gap: 12, go: "HouseOff" },
     { type: "condition", text: ["Питание жителей","Еды хватает"], gap: 8 },
     { type: "condition", text: ["Водоснабжение","Воды хватает"], gap: 8, go: "Water" },
@@ -153,7 +153,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   HouseOff: [
     { type: "detail", text: ["Дом № 2"], go: "Buildings" },
-    { type: "profile", text: ["Д","Дом № 2","8 жителей · 10 мест","2 места свободно"], gap: 12 },
+    { type: "profile", text: ["Дом № 2","8 жителей · 10 мест","2 места свободно"], gap: 12 },
     { type: "switch", text: ["Принимать жителей","Заселение приостановлено"], gap: 12, go: "HouseOn" },
     { type: "condition", text: ["Питание жителей","Еды хватает"], gap: 8 },
     { type: "condition", text: ["Водоснабжение","Воды хватает"], gap: 8, go: "Water" },
@@ -164,7 +164,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   Farm: [
     { type: "detail", text: ["Фермы"], go: "Buildings" },
-    { type: "profile", text: ["Ф","Фермы · 2","Растительный урожай","Работают"], gap: 12 },
+    { type: "profile", text: ["Фермы · 2","Растительный урожай","Работают"], gap: 12 },
     { type: "condition", text: ["Работники","4 на 2 фермах"], gap: 8 },
     { type: "condition", text: ["Запас еды","80 / 200"], gap: 8 },
     { type: "info", text: ["Еда для жителей и раскопок","Фермы выращивают овощи, злаки и фрукты. Смена «3 в ряд» ускоряет получение еды."], gap: 12, height: 93, nightHeight: 76 },
@@ -174,7 +174,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   Water: [
     { type: "detail", text: ["Водокачка"], go: "Buildings" },
-    { type: "profile", text: ["В","Водокачка","Водоснабжение домов","Воды хватает"], gap: 12 },
+    { type: "profile", text: ["Водокачка","Водоснабжение домов","Воды хватает"], gap: 12 },
     { type: "condition", text: ["Работники","2 жителя"], gap: 8 },
     { type: "condition", text: ["Обеспечение","Все дома"], gap: 8 },
     { type: "info", text: ["Работает постоянно","Водокачка обеспечивает дома водой. При росте поселения следи, чтобы воды хватало всем. Мини-игры здесь нет."], gap: 12, height: 76 },
@@ -195,7 +195,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   HousePlan: [
     { type: "detail", text: ["Дом"], go: "Catalog" },
-    { type: "profile", text: ["Д","Дом","Новая постройка","Материалов хватает"], gap: 12 },
+    { type: "profile", text: ["Дом","Новая постройка","Материалов хватает"], gap: 12 },
     { type: "info", text: ["Польза для острова","Добавит 10 мест для обычных жителей. Поможет поселению вырасти до следующей ступени."], gap: 12, height: 93, nightHeight: 76 },
     { type: "condition", text: ["Дерево","40 / 120"], gap: 8 },
     { type: "condition", text: ["Камень","20 / 60"], gap: 8 },
@@ -205,7 +205,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   WarehousePlan: [
     { type: "detail", text: ["Склад"], go: "Catalog" },
-    { type: "profile", text: ["С","Склад","Новая постройка","Материалов хватает"], gap: 12 },
+    { type: "profile", text: ["Склад","Новая постройка","Материалов хватает"], gap: 12 },
     { type: "info", text: ["Польза для острова","Добавит 200 единиц вместимости для каждого ресурса. Производство сможет продолжаться дольше."], gap: 12, height: 110 },
     { type: "condition", text: ["Дерево","50 / 120"], gap: 8 },
     { type: "condition", text: ["Камень","30 / 60"], gap: 8 },
@@ -215,7 +215,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   ResidencePlan: [
     { type: "detail", text: ["Резиденция"], go: "Catalog" },
-    { type: "profile", text: ["Р","Резиденция","Новая постройка","Не хватает материалов"], gap: 12 },
+    { type: "profile", text: ["Резиденция","Новая постройка","Не хватает материалов"], gap: 12 },
     { type: "info", text: ["Польза для острова","Отдельное жильё для особого жителя. Ника сможет приехать, когда резиденция будет свободна."], gap: 12, height: 110, nightHeight: 76 },
     { type: "condition", text: ["Дерево","140 / 120"], gap: 8, tone: "warning", go: "Workers2" },
     { type: "condition", text: ["Камень","80 / 60"], gap: 8, tone: "warning" },
@@ -241,7 +241,7 @@ export const settlementScreens: Record<Exclude<SettlementScreen, "Refuse">, read
   ],
   Shift: [
     { type: "detail", text: ["Смена лесопилки"], go: "Workers2" },
-    { type: "profile", text: ["Л","Лесопилка","Вход в «3 в ряд»","2 работника готовы"], gap: 12 },
+    { type: "profile", text: ["Лесопилка","Вход в «3 в ряд»","2 работника готовы"], gap: 12 },
     { type: "condition", text: ["Базовая длина смены","20 ходов"], gap: 8 },
     { type: "condition", text: ["Бонусы","Лес и счастье"], gap: 8 },
     { type: "info", text: ["Добывай дерево в смене","Собирай брёвна в «3 в ряд». Собранные ресурсы останутся у тебя, даже если цель смены не выполнена."], gap: 12, height: 110 },

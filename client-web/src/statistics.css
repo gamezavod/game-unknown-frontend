@@ -2,31 +2,18 @@
   position: relative;
   min-height: 0;
   padding-top: calc(env(safe-area-inset-top) + 4px);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.statistics-open .home-nav, .statistics-alert-unread:not(.home-section-open) .home-nav {
-  position: relative;
-  height: 62px;
-  min-height: 62px;
-  background: var(--home-nav-surface);
-}
-.statistics-open .home-nav { margin-bottom: -4px; }
-.statistics-open .home-nav button, .statistics-alert-unread:not(.home-section-open) .home-nav button {
-  gap: 4px;
-  font: 500 11px/14px "Inter Tight Variable", Inter, sans-serif;
 }
 .statistics-open .home-frame:has(.statistics:is([data-view="island"], [data-view="visit"], [data-view="visit-west"])) .home-nav { display: none; }
-.statistics-open .home-frame:has(.statistics-guest) { padding-top: 0; }
+.statistics-open .home-frame:has(.statistics-guest) { padding-block: 0; }
 .home-nav [data-home-tab="stats"] { position: relative; }
 .statistics-notification {
   position: absolute;
-  inset: 36px 4px auto auto;
+  inset: 4px auto auto calc(50% + 10px);
   width: 6px;
   height: 6px;
   background: url("/ui/penpot-statistics/notification-day.svg") center / contain no-repeat;
 }
 .night .statistics-notification { background-image: url("/ui/penpot-statistics/notification-night.svg"); }
-.home-nav button:has(.statistics-notification:not([hidden])) > span:not(.statistics-notification) { transform: translateX(-4.5px); }
 
 .statistics {
   --statistics-energy: #3c62b6;
@@ -54,6 +41,9 @@
   --statistics-primary-text: #0d202b;
 }
 .statistics-screen { position: relative; display: flex; flex-direction: column; min-height: 100%; gap: 8px; }
+/* Нижние 16 px фрейма Island в Penpot заходят в зону жестов. Там только фон. */
+.statistics[data-view="island"] { margin-bottom: -16px; }
+.statistics[data-view="island"] .statistics-screen { padding-bottom: 16px; }
 .statistics-screen > * { flex-shrink: 0; }
 .statistics :is(h1, h2, h3, p, ol, dl, dd, figure) { margin: 0; color: inherit; font: inherit; letter-spacing: normal; }
 .statistics ol { padding: 0; list-style: none; }
@@ -117,9 +107,25 @@
   background: var(--card);
   text-align: left;
 }
-.statistics-empty-card { gap: 4px; min-height: 116px; }
+.statistics-metrics:has(.statistics-empty-card) {
+  /* Четыре карточки от 56 до 116 px и три промежутка по 8 px. */
+  container-type: size;
+  flex: 1 0 248px;
+  max-height: 488px;
+  grid-auto-rows: 1fr;
+}
+.statistics .statistics-empty-card { gap: 4px; align-content: center; }
 .statistics-empty-card strong { color: var(--muted); font-size: 30px; font-weight: 700; line-height: 36px; }
 .statistics-empty-card p { color: var(--muted); font-size: 12px; line-height: 15px; }
+@container (max-height: 427px) {
+  .statistics .statistics-empty-card {
+    grid-template-columns: 1fr auto;
+    column-gap: 12px;
+    padding-block: 8px;
+    border-radius: 18px;
+  }
+  .statistics-empty-card strong { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
 .statistics-metric { gap: 2px; min-height: 128px; --statistics-metric-ink: var(--accent); }
 .statistics-metric--energy { --statistics-metric-ink: var(--statistics-energy); }
 .statistics-metric--pollution { --statistics-metric-ink: var(--statistics-pollution); }
@@ -134,8 +140,15 @@
 .statistics-mini { color: var(--statistics-metric-ink); }
 .statistics-mini > svg { display: block; width: 100%; height: 100%; }
 .statistics-mini-art { object-fit: fill; }
-.statistics-empty { display: grid; gap: 8px; margin-top: auto; }
-.statistics-empty p { color: var(--muted); text-align: center; }
+.statistics-empty { display: grid; gap: 12px; margin-top: auto; padding-top: 8px; }
+.statistics-empty p {
+  max-width: 30ch;
+  justify-self: center;
+  color: var(--muted);
+  text-align: center;
+  text-wrap: balance;
+  line-height: 19px;
+}
 .statistics .statistics-primary {
   width: 100%;
   min-height: 49px;
@@ -145,8 +158,6 @@
   color: var(--statistics-primary-text);
   font-weight: 600;
 }
-.night .statistics-empty .statistics-primary { position: relative; min-height: 17px; padding-block: 0; }
-.night .statistics-empty .statistics-primary::after { position: absolute; inset: -16px 0 0; content: ""; }
 
 .statistics-selected, .statistics-graph, .statistics-event { background: var(--card); }
 .statistics-selected {
@@ -259,7 +270,17 @@
 }
 .statistics-island-tag b { display: block; font-size: 13px; font-weight: 700; line-height: 16px; }
 .statistics-island-tag small { display: block; margin-top: 1px; font-size: 11px; line-height: 14px; }
-.statistics-rank { display: grid; gap: 6px; margin-top: 4px; }
+.statistics-rank { position: relative; display: grid; gap: 6px; margin-top: 4px; }
+.statistics .rating-info {
+  position: absolute;
+  right: 4px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+}
 .statistics-rank > div {
   display: flex;
   align-items: center;
@@ -311,7 +332,8 @@
   gap: 24px;
   min-height: 100%;
   margin-inline: -16px;
-  padding-top: calc(env(safe-area-inset-top) + 6px);
+  /* Карта доходит до края экрана, панели остаются вне системных зон. */
+  padding-block: calc(env(safe-area-inset-top) + 6px) env(safe-area-inset-bottom);
   overflow: hidden;
   container-type: inline-size;
 }
@@ -341,6 +363,28 @@
 }
 .statistics-guest-tabs button { min-height: 33px; border-radius: 13px; background: transparent; color: var(--muted); font-weight: 600; }
 .statistics-guest-tabs button[aria-pressed="true"] { background: var(--card); color: var(--ink); }
+.statistics .guest-canvas { display: block; width: 100%; height: 100%; }
+.guest-viewport { position: absolute; inset: 0; z-index: -1; }
+.rating-pages { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.statistics .rating-pages button { width: 40px; height: 40px; border-radius: 12px; background: var(--card); font-size: 24px; }
+.rating-pages button:disabled { opacity: .5; }
+.statistics .statistics-island-tag > strong, .statistics .statistics-rank strong { min-width: fit-content; padding-inline: 4px; }
+.statistics-island-tag > span { min-width: 0; overflow-wrap: anywhere; }
+.statistics-island-tag b, .statistics-island-tag small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.statistics-island-link[aria-label] .statistics-island-tag { gap: 5px; padding-inline: 6px; }
+.statistics-island-link[aria-label] .statistics-island-tag b { font-size: 12px; }
+.statistics-archipelago li, .statistics .statistics-island-link { grid-template-columns: minmax(0, 1fr); }
+.statistics .statistics-archipelago li { left: min(var(--island-left), 58%); }
+@media (max-width: 390px) {
+  .statistics .statistics-archipelago ol {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 16px 8px;
+  }
+  .statistics .statistics-archipelago li { position: static; width: 100%; }
+  .statistics .statistics-island-tag { gap: 4px; padding-inline: 5px; }
+}
 
 .statistics-help {
   width: 370px;

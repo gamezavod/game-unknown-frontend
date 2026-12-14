@@ -1,3 +1,34 @@
+#game-account {
+  width: min(360px, calc(100vw - 36px));
+  margin: auto;
+  padding: 28px 24px 20px;
+  border: 1px solid var(--home-edge);
+  border-radius: 28px;
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: 0 12px 36px var(--shift-panel-shadow);
+  font: 500 16px/1.4 "Onest Variable", sans-serif;
+  text-align: center;
+}
+#game-account::backdrop { background: var(--subtle); }
+#game-account img { object-fit: contain; }
+#game-account h1 { margin: 10px 0; font: 750 23px/1.15 "Onest Variable", sans-serif; color: var(--ink); }
+#game-account p { margin: 0 0 22px; color: var(--muted); }
+#game-account :is(a, button) {
+  display: block;
+  width: 100%;
+  padding: 14px 10px;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+#game-account a { background: var(--accent); color: var(--card); }
+
 /* Размеры из Penpot 402×874. Системные зоны iOS (62/33 px) рисует браузер,
    контент сравнивается в окне 402×779; на коротком окне доступна прокрутка. */
 :root {
@@ -8,7 +39,6 @@
   --accent: #14795c;
   --accent-surface: #d9eee2;
   --home-glass: #f8fcf7e8;
-  --home-nav-surface: #f8fcf7;
   --home-edge: #fffc;
   --home-divider: #60776f21;
   --home-shadow: #164d432e;
@@ -30,7 +60,6 @@ body.night {
   --accent: #abf1cc;
   --accent-surface: #284b52;
   --home-glass: #102b3ceb;
-  --home-nav-surface: #102b3c;
   --home-edge: #c9ecf629;
   --home-divider: #acbdc421;
   --home-shadow: #020d1f2e;
@@ -44,7 +73,7 @@ body.night {
   --shift-wet: #24545d;
   --shift-wet-ring: #5bc5ba;
 }
-.home-frame { height: 100dvh; min-height: 360px; padding-bottom: calc(env(safe-area-inset-bottom) + 1px); }
+.home-frame { padding-bottom: calc(env(safe-area-inset-bottom) + 1px); }
 .home-resources, .home-happiness, .home-nav {
   background: var(--home-glass);
   box-shadow: inset 0 0 0 1px var(--home-edge), 0 8px 24px -6px var(--home-shadow);
@@ -68,13 +97,51 @@ body.night {
 .home-shifts { flex-shrink: 0; margin-top: 0; border: 0; border-radius: 24px; color: var(--ink); background: var(--card); box-shadow: none; }
 .home-shifts b { font-weight: 600; }
 .home-shifts small { color: var(--muted); }
-.home-nav { flex-shrink: 0; height: 64px; border-radius: 34px; }
-.home-nav button { min-height: 0; align-content: start; padding: 4px 0; gap: 3px; border-radius: 28px; color: var(--muted); }
+.home-nav {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  flex-shrink: 0;
+  height: 64px;
+  margin-top: 16px;
+  padding: 6px;
+  border-radius: 34px;
+}
+.home-nav button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  min-height: 0;
+  padding: 4px 0;
+  gap: 3px;
+  border: 0;
+  border-radius: 28px;
+  background: transparent;
+  color: var(--muted);
+  font: 600 10px/1.2 "Inter Tight Variable", Inter, sans-serif;
+}
 .home-nav button[aria-current="page"] { background: var(--accent-surface); color: var(--accent); }
+.home-nav button .home-art { width: 24px; height: 24px; object-fit: contain; }
 .home-game { display: contents; }
+@media (orientation: landscape) and (max-height: 460px) {
+  body:not(.home-section-open) .home-frame {
+    width: min(100%, 960px);
+    padding: calc(env(safe-area-inset-top) + 4px) max(8px, env(safe-area-inset-right))
+      calc(env(safe-area-inset-bottom) + 1px) max(8px, env(safe-area-inset-left));
+  }
+  .home-hud { width: min(54%, 370px); }
+  .home-happiness { margin-top: 4px; }
+  .home-shift-actions {
+    position: absolute;
+    top: calc(env(safe-area-inset-top) + 4px);
+    right: max(8px, env(safe-area-inset-right));
+    width: min(39%, 240px);
+  }
+  .home-shifts { padding: 6px; gap: 6px; }
+  body:not(.home-section-open) .home-nav { width: min(370px, 100%); margin: auto auto 0; }
+}
 body.home-section-open :is(#scene, #loading, #error) { display: none; }
 body.home-section-open #home-ui { overflow: hidden; pointer-events: auto; }
-.home-section-open .home-nav { background: var(--card); box-shadow: none; }
 #match3 {
   --m3-island-background: url("/ui/penpot-match3/day/island.webp");
   color: var(--ink);
@@ -320,6 +387,7 @@ body.home-section-open #home-ui { overflow: hidden; pointer-events: auto; }
   touch-action: none;
 }
 .m3-chip {
+  -webkit-tap-highlight-color: transparent;
   display: grid;
   place-items: center;
   min-width: 0;
@@ -329,7 +397,7 @@ body.home-section-open #home-ui { overflow: hidden; pointer-events: auto; }
   border-radius: 6px;
   background: var(--subtle);
   box-shadow: 0 1px 2px var(--shift-shadow);
-  transition: transform 140ms ease, box-shadow 140ms ease, background 140ms ease;
+  transition: box-shadow 140ms ease, background 140ms ease;
 }
 .m3-tile-art { background: var(--tile-day) center / contain no-repeat; }
 .night .m3-tile-art { background-image: var(--tile-night); }
@@ -340,14 +408,6 @@ body.home-section-open #home-ui { overflow: hidden; pointer-events: auto; }
 .m3-chip.is-selected { box-shadow: inset 0 0 0 3px var(--accent); }
 .m3-chip.is-clearing { background: var(--shift-match); box-shadow: inset 0 0 0 3px var(--shift-match-ring); }
 .m3-chip.is-hinted { box-shadow: inset 0 0 0 3px var(--shift-match-ring); }
-.m3-screen .m3-field-note {
-  margin: 8px 0 0 !important;
-  color: var(--muted);
-  font: 500 12px/15px "Inter Tight Variable", sans-serif;
-}
-.m3-field-note:empty { display: none; }
-.m3-screen .m3-field-note--default { margin-top: 1px !important; }
-.m3-field-note--default + .m3-actions { margin-top: -4px; }
 .m3-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 104px 121px;
@@ -412,8 +472,6 @@ body.home-section-open #home-ui { overflow: hidden; pointer-events: auto; }
   .m3-game-heading { margin-inline: 4px; }
   .m3-actions { grid-template-columns: minmax(0, 1fr) auto auto; padding-inline: 4px; }
   .m3-game .m3-shift-button { padding-inline: 6px; }
-  .m3-screen .m3-field-note--default { margin-top: 8px !important; }
-  .m3-field-note--default + .m3-actions { margin-top: 12px; }
 }
 @media (max-width: 340px) {
   .m3-game-heading h1 { font-size: min(28px, var(--m3-heading-size, 42px)); }
@@ -435,6 +493,7 @@ body.home-section-open #home-ui { overflow: hidden; pointer-events: auto; }
 
 /* Состояния и диалоги «3 в ряд». */
 .m3-primary { background: #14795c; color: #fff; }
+#match3[aria-busy="true"] button:disabled:not([data-cell], .m3-shift-button) { opacity: .62; cursor: wait; }
 .m3-screen--night .m3-primary { background: #abf1cc; color: #0d202b; }
 .m3-screen--night :is(.m3-move-card strong, .m3-result-card b, .m3-result-total b) { color: #abf1cc; }
 .m3-screen--night .m3-stock-card em { background: var(--accent); }

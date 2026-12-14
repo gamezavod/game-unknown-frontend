@@ -1,4 +1,5 @@
 import { renderArt } from "./ui-art";
+import { watchAccount } from "./game-account";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createIsland, HEX_RADIUS } from "./island";
@@ -10,7 +11,8 @@ import {
 import { createAtmosphere } from "./atmosphere";
 import { demoMapSource, isWaterTerrain, type Cell } from "./map-data";
 import { axialToWorld, hexKey, hexNeighbors, islandSouthBoundary, type Axial } from "./hex";
-import { renderCells, worldApi, type IslandSnapshot } from "./world-api";
+import { forestAction, renderCells, worldApi, type ForestAction, type IslandSnapshot } from "./world-api";
+import { showForestDialog } from "./forest";
 import { mountMatchThree } from "./match3-ui";
 import type { Warehouse } from "./match3-api";
 import { mountSystemTheme } from "./theme";
@@ -25,7 +27,7 @@ import "./penpot-layout.css";
 import "./settlement.css";
 import "./technology.css";
 import "./statistics.css";
-import type { Metrics } from "./island-api";
+import { islandApi, type Metrics } from "./island-api";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const $ = (id: string) => document.getElementById(id)!;
@@ -52,7 +54,6 @@ function mountHomeHud() {
     const unread = typeof (event as CustomEvent<unknown>).detail === "number";
     const badge = document.querySelector<HTMLElement>(".statistics-notification");
     if (badge) badge.hidden = !unread;
-    document.body.classList.toggle("statistics-alert-unread", unread);
   });
   window.addEventListener("island:economy", event => {
     const { warehouse, metrics } = (event as CustomEvent<{ warehouse?: Warehouse; metrics?: Metrics }>).detail;
@@ -83,19 +84,20 @@ function updateFloodHud(count: number) {
 
 async function start() {
   mountSystemTheme();
+  if (!watchAccount()) return;
   mountHomeHud();
-  const openShift = mountMatchThree();
   const preview = import.meta.env.DEV && new URLSearchParams(location.search).has("match3-preview");
   let snapshot: IslandSnapshot | undefined;
   if (!preview) {
     try {
-      snapshot = await worldApi.load();
+      snapshot = await worldApi.open();
     } catch (error) {
       console.error(error);
       showError("Не удалось загрузить остров с сервера. Проверьте соединение и обновите страницу.");
       return;
     }
   }
+  const openShift = mountMatchThree();
   let cells = snapshot ? renderCells(snapshot) : await demoMapSource.load();
   updateFloodHud(snapshot?.floodedCells?.length ?? 0);
   if (!snapshot) {
@@ -154,6 +156,22 @@ async function start() {
     window.dispatchEvent(new CustomEvent("settlement:cell", { detail: cell && { q: cell.q, r: cell.r } }));
   }
 
+  let refreshForestDialog: (() => void) | undefined;
+
+  function inspectCell(x: number, y: number) {
+    const cell = pickCell(x, y);
+    if (!cell || cell.state !== "visible" || !snapshot) return;
+    if (cell.flooded) return $("open-drain").click();
+    if (!forestAction(cell) && !cell.sapling) return;
+    if (!island.select(cells.indexOf(cell))) return;
+    const position = { q: cell.q, r: cell.r };
+    const refresh = showForestDialog(cell, action => changeForest(position, action), () => {
+      refreshForestDialog = undefined;
+      island.clearSelection();
+    });
+    refreshForestDialog = () => refresh(cells.find(item => item.q === position.q && item.r === position.r));
+  }
+
   function drawPlacementMarker() {
     if (!markerCell) return;
     const { x, z } = axialToWorld(markerCell, HEX_RADIUS);
@@ -177,11 +195,11 @@ async function start() {
     const started = tap;
     tap = undefined;
     const placing = document.body.classList.contains("settlement-live-placement");
-    if (!started || event.pointerId !== started.id || (!placing && !snapshot?.floodedCells?.length) ||
+    if (!started || event.pointerId !== started.id || (!placing && !snapshot) ||
         Math.hypot(event.clientX - started.x, event.clientY - started.y) > 8) return;
     if (placing) {
       pickPlacement(event.clientX, event.clientY);
-    } else if (pickCell(event.clientX, event.clientY)?.flooded) $("open-drain").click();
+    } else inspectCell(event.clientX, event.clientY);
   });
   let navigationRevision = 0;
   function reset() {
@@ -192,8 +210,8 @@ async function start() {
     const target = fitIslandCamera(
       camera,
       island.visualBounds,
-      innerWidth,
-      innerHeight,
+      document.body.clientWidth,
+      document.body.clientHeight,
       island.framingPoints,
     );
     controls.target.copy(target);
@@ -215,7 +233,8 @@ async function start() {
     if (e.key === "Enter" && document.body.classList.contains("settlement-live-placement")) {
       const field = document.querySelector(".settle-live .settle-spacer")?.getBoundingClientRect();
       if (field) pickPlacement(field.x + field.width / 2, field.y + field.height / 2);
-    } else if (e.key === "+" || e.key === "=") zoom(1.2);
+    } else if (e.key === "Enter") inspectCell(canvas.clientWidth / 2, canvas.clientHeight / 2);
+    else if (e.key === "+" || e.key === "=") zoom(1.2);
     else if (e.key === "-") zoom(1 / 1.2);
     else if (e.key === "Home") reset();
     else if (
@@ -282,6 +301,8 @@ async function start() {
   }
 
   async function applySnapshot(next: IslandSnapshot, focus?: Axial) {
+    const forestChanged = snapshot && snapshot.cells.filter(c => c.type === "forest").length
+      !== next.cells.filter(c => c.type === "forest").length;
     const updated = renderCells(next);
     if (JSON.stringify(cells) !== JSON.stringify(updated)) {
       const expanded = JSON.stringify(cells.map(footprint)) !== JSON.stringify(updated.map(footprint));
@@ -315,6 +336,13 @@ async function start() {
     }
 
     snapshot = next;
+    refreshForestDialog?.();
+    if (forestChanged) {
+      // Счастье зависит от числа открытых лесов. Посадка до созревания его не меняет.
+      void islandApi.settlement().then(detail => {
+        if (snapshot === next) window.dispatchEvent(new CustomEvent("island:economy", { detail }));
+      }).catch(() => { /* Следующее открытие поселения обновит показатели. */ });
+    }
     updateFloodHud(next.floodedCells?.length ?? 0);
     window.dispatchEvent(new Event("settlement:map-updated"));
     const destination = focus ?? revealedCell;
@@ -322,6 +350,17 @@ async function start() {
       const index = cells.findIndex((cell) => hexKey(cell) === hexKey(destination));
       if (index >= 0 && island.select(index)) revealedCell = destination;
     }
+  }
+
+  function changeForest(position: Axial, action: ForestAction) {
+    const task = worldQueue.then(async () => {
+      if (!snapshot) return false;
+      const { world, changed } = await worldApi.changeForest(snapshot, position, action);
+      await applySnapshot(world);
+      return changed;
+    });
+    worldQueue = task.catch(() => false).finally(scheduleGrowth);
+    return task;
   }
 
   function updateWorld(focus?: Axial) {
@@ -362,12 +401,30 @@ async function start() {
     if (!document.hidden) updateWorld();
   });
 
-  function resize() {
-    renderer.setSize(innerWidth, innerHeight);
+  let viewWidth = 0, viewHeight = 0;
+  function resize(force = true) {
+    const { clientWidth: width, clientHeight: height } = document.body;
+    if (!width || !height || (!force && width === viewWidth && height === viewHeight)) return;
+    viewWidth = width;
+    viewHeight = height;
+    // CSS задаёт общий размер карты и интерфейса. Меняем только буфер WebGL.
+    renderer.setSize(width, height, false);
     reset();
     atmosphere.fog.resize();
   }
-  window.addEventListener("resize", resize);
+  let resizeFrame = 0;
+  function scheduleResize() {
+    tap = undefined;
+    if (resizeFrame) return;
+    resizeFrame = requestAnimationFrame(() => {
+      resizeFrame = 0;
+      resize(false);
+    });
+  }
+  new ResizeObserver(scheduleResize).observe(document.body);
+  window.addEventListener("resize", scheduleResize);
+  window.visualViewport?.addEventListener("resize", scheduleResize);
+  screen.orientation?.addEventListener("change", scheduleResize);
   resize();
   const dayBackground = new T.Color(0x9bbdb4),
     nightBackground = new T.Color(0x172d49);

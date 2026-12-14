@@ -1,6 +1,6 @@
-import { gameRequest, newGameId, withGuestWorld } from "./game-api";
+import { gameRequest, newGameId } from "./game-api";
 import type { Axial } from "./hex";
-import type { Terrain } from "./map-data";
+import type { Cell, Terrain } from "./map-data";
 import type { ShiftId } from "./match3";
 import type { ResourceId, Warehouse } from "./match3-api";
 import type { TechnologyId } from "./technology-data";
@@ -29,6 +29,7 @@ export interface BuildingState {
   workers: number;
   maxWorkers: number;
   shiftId: ShiftId | null;
+  shiftMoves: number | null;
 }
 
 export type Resources = Partial<Record<ResourceId, number>>;
@@ -57,6 +58,8 @@ export interface SettlementState extends Versioned {
   waterSupply: number;
   stage: "camp" | "village" | "settlement" | "city" | "ecoCity";
   nextPopulation: number | null;
+  nextHappiness: number | null;
+  nextPollution: number | null;
   buildings: BuildingState[];
   catalog: Plan[];
   applicants: Applicant[];
@@ -112,6 +115,33 @@ export interface StatisticsState {
   unreadDay: number | null;
 }
 
+export interface RatingEntry {
+  id: string;
+  name: string;
+  player: string;
+  rank: number;
+  score: number;
+  population: number;
+  buildings: number;
+  happiness: number;
+  day: number;
+}
+
+export interface RatingPage {
+  entries: RatingEntry[];
+  own: RatingEntry;
+  total: number;
+  page: number;
+  pages: number;
+}
+
+export interface IslandVisit {
+  island: RatingEntry;
+  cells: Cell[];
+  floodedCells: Cell[];
+  saplings: Axial[];
+}
+
 export function escapeText(value: string) {
   return value.replace(/[&<>"']/g, character => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -142,10 +172,12 @@ export function islandError(error: unknown) {
 }
 
 export const islandApi = {
-  settlement: () => withGuestWorld(() => gameRequest<SettlementState>("/game/settlement/state")),
+  rating: (page: number) => gameRequest<RatingPage>("/game/rating?page=" + page),
+  visit: (id: string) => gameRequest<IslandVisit>("/game/islands/" + encodeURIComponent(id)),
+  settlement: () => gameRequest<SettlementState>("/game/settlement/state"),
   settlementAction: (expectedServerSavedAt: number, action: SettlementCommand) =>
     gameRequest<SettlementState>("/game/settlement/actions", { expectedServerSavedAt, action }, newGameId()),
-  technologies: () => withGuestWorld(() => gameRequest<TechnologiesState>("/game/technologies/state")),
+  technologies: () => gameRequest<TechnologiesState>("/game/technologies/state"),
   start: (id: TechnologyId, expectedServerSavedAt: number) =>
     gameRequest<TechnologiesState>("/game/technologies/" + id + "/start", { expectedServerSavedAt }, newGameId()),
   question: (id: TechnologyId) =>
@@ -153,6 +185,6 @@ export const islandApi = {
   answer: (id: TechnologyId, expectedServerSavedAt: number, questionId: string, answerNumber: number) =>
     gameRequest<ResearchAnswer>("/game/technologies/" + id + "/question",
       { expectedServerSavedAt, questionId, answerNumber }, newGameId()),
-  statistics: () => withGuestWorld(() => gameRequest<StatisticsState>("/game/statistics")),
+  statistics: () => gameRequest<StatisticsState>("/game/statistics"),
   acknowledge: (day: number) => gameRequest<StatisticsState>("/game/statistics/read", { day }),
 };
