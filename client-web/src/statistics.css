@@ -224,27 +224,52 @@
 .statistics-insight p { min-height: 34px; }
 .statistics-insight button { padding: 0; background: none; color: var(--accent); text-align: left; font-weight: 600; }
 
-.statistics-ocean {
-  position: absolute;
-  inset: calc(env(safe-area-inset-top) - 62px) 0 auto;
-  width: 100%;
-  height: calc(100% + 95px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-  pointer-events: none;
+.statistics-open:has(.statistics[data-view="rating"]) {
+  --rating-ocean-top: #ddf5ec;
+  --rating-ocean: linear-gradient(var(--rating-ocean-top), rgb(167 222 218 / 80%) 34%, rgb(73 158 173 / 84%)) #80c8c9;
 }
-.statistics :is(.statistics-rating-note, .statistics-island-owner) { margin-top: 4px; }
-.statistics-archipelago { position: relative; min-height: 525px; margin-top: 4px; }
-.statistics-archipelago-art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.statistics-archipelago ol { position: relative; min-height: inherit; }
-.statistics-archipelago li {
-  position: absolute;
-  top: var(--island-top);
-  left: var(--island-left);
-  width: min(154px, 42%);
+.night.statistics-open:has(.statistics[data-view="rating"]) {
+  --rating-ocean-top: #10273a;
+  --rating-ocean: linear-gradient(var(--rating-ocean-top), rgb(32 96 117 / 44%) 46%, rgb(11 38 59 / 87%)) #163b50;
+}
+.statistics-open:has(.statistics[data-view="rating"]) #home-ui { background: var(--rating-ocean); }
+.statistics-open:has(.statistics[data-view="rating"]) .home-nav { background: var(--shift-surface); box-shadow: none; }
+.statistics-screen--rating { gap: 12px; }
+.statistics-screen--rating > p { line-height: 17px; }
+.statistics .statistics-island-owner { margin-top: 4px; }
+.statistics-archipelago {
+  --rating-island-width: clamp(104px, min(16.8dvh, 37vw), 148px);
+  --rating-stagger: clamp(13px, min(3.2dvh, 8vw), 30px);
   display: grid;
-  justify-items: center;
+  flex: 1 0 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: clamp(10px, 2dvh, 20px) 12px;
+  background: url("/ui/penpot-statistics/archipelago-day.svg") center top / 100% auto no-repeat;
 }
-.statistics .statistics-island-link { display: grid; justify-items: center; width: 100%; padding: 0; background: transparent; }
-.statistics-island-art { width: min(100%, 148px); height: 94px; object-fit: contain; }
+.night .statistics-archipelago { background-image: url("/ui/penpot-statistics/archipelago-night.svg"); }
+.statistics-screen--rating:has(.rating-pages) .statistics-archipelago { row-gap: clamp(8px, 1.5dvh, 18px); }
+.statistics-archipelago:has(> li:nth-child(5)) { align-content: space-between; }
+.statistics-archipelago:has(> li:only-child) { align-content: center; }
+.statistics-archipelago li,
+.statistics .statistics-island-link {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  min-width: 0;
+}
+.statistics-archipelago li {
+  align-self: start;
+  justify-self: center;
+  width: min(100%, 154px);
+}
+.statistics-archipelago li:nth-child(4n + 2) { justify-self: end; margin-top: var(--rating-stagger); }
+.statistics-archipelago li:nth-child(4n + 3):not(:last-child) { margin-top: calc(var(--rating-stagger) * 0.75); }
+.statistics-archipelago li:nth-child(4n + 3),
+.statistics-archipelago li:nth-child(4n + 4) { justify-self: start; }
+.statistics-archipelago li:only-child { grid-column: 1 / -1; }
+.statistics .statistics-island-link { width: 100%; padding: 0; border-radius: 14px; background: transparent; }
+.statistics-island-art { width: min(100%, var(--rating-island-width)); height: auto; aspect-ratio: 148 / 94; object-fit: contain; }
 .statistics-island-tag {
   display: flex;
   align-items: center;
@@ -260,8 +285,9 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 22px;
+  min-width: 22px;
   height: 22px;
+  padding-inline: 4px;
   border-radius: 11px;
   background: var(--accent-surface);
   color: var(--accent);
@@ -269,29 +295,31 @@
   line-height: 15px;
 }
 .statistics-island-tag b { display: block; font-size: 13px; font-weight: 700; line-height: 16px; }
-.statistics-island-tag small { display: block; margin-top: 1px; font-size: 11px; line-height: 14px; }
-.statistics-rank { position: relative; display: grid; gap: 6px; margin-top: 4px; }
+.statistics-island-tag small { display: flex; gap: 3px; margin-top: 1px; font-size: 11px; line-height: 14px; white-space: nowrap; }
+.statistics-island-tag > span { min-width: 0; }
+.statistics-island-tag b, .statistics-island-tag small > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.statistics-island-tag small > span:last-child { flex: none; }
+.statistics-rank { display: grid; gap: 6px; margin-top: auto; }
+.statistics-rank-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .statistics .rating-info {
-  position: absolute;
-  right: 4px;
-  bottom: 10px;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  flex: 0 0 28px;
+  height: 28px;
   padding: 0;
 }
-.statistics-rank > div {
+.statistics-rank-card {
   display: flex;
   align-items: center;
   min-height: 60px;
   gap: 10px;
-  padding: 11px 40px 11px 12px;
+  padding: 11px 12px;
   border-radius: 16px;
   background: var(--subtle);
 }
-.statistics-rank strong { width: 32px; height: 32px; background: var(--card); font-size: 15px; line-height: 18px; }
-.statistics-rank span { flex: 1; }
+.statistics-rank strong { min-width: 32px; height: 32px; background: var(--card); font-size: 15px; line-height: 18px; }
+.statistics-rank-card span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.statistics-rank-score { flex: none; white-space: nowrap; }
 .statistics-rank b { display: block; font-size: 16px; line-height: 20px; }
 .statistics-rank small { display: block; margin-top: 2px; font-size: 13px; line-height: 16px; }
 .statistics :is(.statistics-island-owner, .statistics-guest-heading p) { color: var(--muted); }
@@ -365,26 +393,9 @@
 .statistics-guest-tabs button[aria-pressed="true"] { background: var(--card); color: var(--ink); }
 .statistics .guest-canvas { display: block; width: 100%; height: 100%; }
 .guest-viewport { position: absolute; inset: 0; z-index: -1; }
-.rating-pages { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.statistics .rating-pages button { width: 40px; height: 40px; border-radius: 12px; background: var(--card); font-size: 24px; }
+.rating-pages { display: flex; justify-content: center; align-items: center; gap: 8px; font-size: 13px; }
+.statistics .rating-pages button { width: 44px; height: 44px; border-radius: 12px; background: var(--card); font-size: 24px; }
 .rating-pages button:disabled { opacity: .5; }
-.statistics .statistics-island-tag > strong, .statistics .statistics-rank strong { min-width: fit-content; padding-inline: 4px; }
-.statistics-island-tag > span { min-width: 0; overflow-wrap: anywhere; }
-.statistics-island-tag b, .statistics-island-tag small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.statistics-island-link[aria-label] .statistics-island-tag { gap: 5px; padding-inline: 6px; }
-.statistics-island-link[aria-label] .statistics-island-tag b { font-size: 12px; }
-.statistics-archipelago li, .statistics .statistics-island-link { grid-template-columns: minmax(0, 1fr); }
-.statistics .statistics-archipelago li { left: min(var(--island-left), 58%); }
-@media (max-width: 390px) {
-  .statistics .statistics-archipelago ol {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: start;
-    gap: 16px 8px;
-  }
-  .statistics .statistics-archipelago li { position: static; width: 100%; }
-  .statistics .statistics-island-tag { gap: 4px; padding-inline: 5px; }
-}
 
 .statistics-help {
   width: 370px;
@@ -408,7 +419,8 @@
 .statistics-help .statistics-primary { min-height: 48px; }
 @media (max-width: 360px) {
   .statistics-heading .statistics-rating { min-width: auto; }
-  .statistics-island-tag { gap: 4px; }
+  .statistics-island-tag { gap: 4px; padding-inline: 5px; }
+  .statistics-island-tag b { font-size: 12px; line-height: 15px; }
   .statistics-island-metrics dd { font-size: 17px; }
   .statistics-legend { gap: 4px; }
 }

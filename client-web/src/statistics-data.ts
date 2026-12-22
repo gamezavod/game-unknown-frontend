@@ -96,10 +96,10 @@ export function metricValue(id: MetricId, day: number) {
 }
 
 export const rankedIslands = [
-  { name: "Фонарный мыс", player: "Лис", residents: 64, x: 18, y: 0 },
-  { name: "Рябиновый берег", player: "Марта", residents: 58, x: 211, y: 31 },
-  { name: "Тихая бухта", player: "Ива", residents: 53, x: 0, y: 205.5 },
-  { name: "Зелёный утёс", player: "Север", residents: 47, x: 180, y: 184.5 },
-  { name: "Каменный залив", player: "Тая", residents: 39, x: 27, y: 359 },
-  { name: "Медовый остров", player: "Мира", residents: 31, x: 214, y: 384 },
+  { name: "Фонарный мыс", player: "Лис", residents: 64 },
+  { name: "Рябиновый берег", player: "Марта", residents: 58 },
+  { name: "Тихая бухта", player: "Ива", residents: 53 },
+  { name: "Зелёный утёс", player: "Север", residents: 47 },
+  { name: "Каменный залив", player: "Тая", residents: 39 },
+  { name: "Медовый остров", player: "Мира", residents: 31 },
 ] as const;

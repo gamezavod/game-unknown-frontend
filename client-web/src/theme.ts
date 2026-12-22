@@ -7,10 +7,11 @@ export function syncBrowserTheme() {
     && document.querySelector("#statistics")?.getAttribute("data-view") === "rating";
   // У верхней кромки карты виден туман после цветокоррекции WebGL.
   const fogColor = night ? "#8fa5b1" : "#d4dbd8";
+  const sectionColor = night ? "#0d202b" : "#f1f5ef";
   const color = inRating
-    ? night ? "#163b50" : "#80c8c9"
+    ? getComputedStyle(document.body).getPropertyValue("--rating-ocean-top").trim() || sectionColor
     : inSection
-    ? night ? "#0d202b" : "#f1f5ef"
+    ? sectionColor
     : fogColor;
   const scheme = night ? "dark" : "light";
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute("content", color);
