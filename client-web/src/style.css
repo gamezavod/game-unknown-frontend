@@ -742,8 +742,7 @@ select {
 .m3-result-icon .m3-art { width: 70px; height: 68px; }
 .m3-result h2 { margin-top: 8px !important; color: #183d33; font: 700 26px/1.27 "Inter Tight Variable", Inter, sans-serif; letter-spacing: 0; }
 .m3-result .m3-lead { max-width: 354px; margin: 8px auto 0 !important; color: #60776f; font: 500 14px/1.2 "Inter Tight Variable", Inter, sans-serif; }
-.m3-result-hero--plain { min-height: 183px; }
-.m3-result-card { min-height: 122px; display: grid; gap: 10px; margin-top: 12px; padding: 16px; text-align: left; }
+.m3-result-card { display: grid; gap: 10px; margin-top: 12px; padding: 16px; text-align: left; }
 .m3-result-card div { display: flex; justify-content: space-between; align-items: center; }
 .m3-result-card small { color: #60776f; font: 500 14px/1.2 "Inter Tight Variable", Inter, sans-serif; }
 .m3-result-card b { color: #14795c; font: 700 14px/1.2 "Inter Tight Variable", Inter, sans-serif; }
@@ -751,11 +750,6 @@ select {
 .m3-result-card .m3-result-total small { color: #183d33; font-weight: 600; }
 .m3-result-card .m3-result-total b { font-size: 30px; line-height: 36px; }
 .m3-result .m3-stock-card { margin-top: 12px; }
-.m3-dig-discovery { min-height: 95px; display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 22px; background: #fff; text-align: left; }
-.m3-dig-tree { width: 63px; height: 60px; flex: 0 0 auto; }
-.m3-dig-discovery span { min-width: 0; }
-.m3-dig-discovery b { display: block; color: #183d33; font: 600 16px/1.2 "Inter Tight Variable", Inter, sans-serif; }
-.m3-dig-discovery p { margin-top: 5px !important; color: #60776f; font: 500 12px/1.2 "Inter Tight Variable", Inter, sans-serif; }
 
 /* Ночная версия соответствует отдельным экранам Penpot и берет режим карты. */
 .m3-screen--night { background: #132f4b; color: #f0f7f2; }
@@ -773,13 +767,11 @@ select {
 .m3-screen--night .m3-goal-card,
 .m3-screen--night .m3-move-card,
 .m3-screen--night .m3-stock-card,
-.m3-screen--night .m3-result-card,
-.m3-screen--night .m3-dig-discovery { background: #173443; color: #f0f7f2; }
+.m3-screen--night .m3-result-card { background: #173443; color: #f0f7f2; }
 .m3-screen--night .m3-work-card b,
 .m3-screen--night .m3-brief-hero b,
 .m3-screen--night .m3-goal-card b,
 .m3-screen--night .m3-move-card b,
-.m3-screen--night .m3-dig-discovery b,
 .m3-screen--night .m3-result-card .m3-result-total small,
 .m3-screen--night .m3-result h2 { color: #f0f7f2; }
 .m3-screen--night .m3-hub-intro p,
@@ -788,8 +780,7 @@ select {
 .m3-screen--night .m3-goal-card p,
 .m3-screen--night .m3-move-card p,
 .m3-screen--night .m3-stock-card small,
-.m3-screen--night .m3-result-card small,
-.m3-screen--night .m3-dig-discovery p { color: #acbdc4; }
+.m3-screen--night .m3-result-card small { color: #acbdc4; }
 .m3-screen--night .m3-secondary { background: #173443; color: #f0f7f2; }
 @media (min-width: 520px) {
   .m3-screen { box-shadow: 0 0 0 1px #dbe7dc; }
