@@ -10,7 +10,20 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/ui/penpot-flood/island.png" type="image/png" />
-    <title>Свой остров — Первый берег</title>
+    <title>Остров открытий</title>
+    <meta name="robots" content="noindex, nofollow" />
+    <style>
+      /* Пятый пункт нижней панели: «GameZavod», уход на главную сайта (это ссылка, не вкладка игры). */
+      #home-ui .home-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      .home-nav .home-site-tab {
+        display: grid; justify-items: center; align-content: start; gap: 3px; min-width: 0; padding: 4px 0;
+        border-radius: 28px; color: var(--muted); text-decoration: none; white-space: nowrap;
+        font: 600 10px/1.2 "Inter Tight Variable", Inter, sans-serif; -webkit-tap-highlight-color: transparent;
+      }
+      .home-nav .home-site-tab img { display: block; width: 24px; height: 24px; border-radius: 7px; }
+      .home-nav .home-site-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+      @media (max-width: 359px) { #home-ui .home-nav :is(button, .home-site-tab) { font-size: 9px; } }
+    </style>
   </head>
   <body>
     <canvas
@@ -44,13 +57,14 @@
           <button type="button" data-home-tab="settlement"><img data-home-icon="settlement" alt="" />Поселение</button>
           <button type="button" data-home-tab="technology"><img data-home-icon="technology" alt="" />Технологии</button>
           <button type="button" data-home-tab="stats"><img data-home-icon="stats" alt="" /><span>Статистика</span><span class="statistics-notification" role="img" aria-label="Новое изменение" hidden></span></button>
+          <a class="home-site-tab" id="home-site-link" href="/" aria-label="На главную GameZavod"><img src="data:image/png;base64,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" alt="" width="24" height="24" /><span>GameZavod</span></a>
         </nav>
       </div>
     </div>
     <details id="view-tools">
       <summary aria-label="Показать управление картой">☰</summary>
       <header>
-        <div class="eyebrow">⬡ СВОЙ ОСТРОВ</div>
+        <div class="eyebrow">⬡ ОСТРОВ ОТКРЫТИЙ</div>
         <h1>Первый берег<span>.</span></h1>
       </header>
       <aside aria-label="Исследование острова">
@@ -111,5 +125,25 @@
     </dialog>
     <div id="app-status-bar" aria-hidden="true"></div>
     <script type="module" src="/src/main.ts"></script>
+    <script>
+      // «GameZavod» внизу: на ту главную GameZavod, откуда пришли (/test/ или /), запоминаем на время вкладки.
+      (function () {
+        var a = document.getElementById('home-site-link');
+        if (!a) return;
+        var home = null;
+        try {
+          var r = document.referrer ? new URL(document.referrer) : null;
+          if (r && r.origin === location.origin && r.pathname.indexOf('/ostrov') !== 0) home = r.pathname.indexOf('/test') === 0 ? '/test/' : '/';
+        } catch (e) { /* нет referrer */ }
+        try {
+          if (home) sessionStorage.setItem('ostrov_home', home);
+          else home = sessionStorage.getItem('ostrov_home');
+        } catch (e) { /* приватный режим */ }
+        var testCookie = /(?:^|;\s*)gz_home=test/.test(document.cookie);
+        if (!home) home = testCookie ? '/test/' : '/';
+        if (home === '/' && testCookie) home = '/?home=main';
+        a.href = /(^|\.)gamezavod\.com$/.test(location.hostname) ? home : 'https://gamezavod.com' + home;
+      })();
+    </script>
   </body>
 </html>
