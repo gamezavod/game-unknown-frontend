@@ -22,7 +22,7 @@ export function mountHomeNavigation(openShift: (id: ShiftId, buildingId?: string
     ? { ...mountSettlement(settlementRoot, { onIsland, openShift: startShift }), close: () => {} }
     : mountLiveSettlement(settlementRoot, { onIsland, openShift: startShift, map });
   const technology = mountTechnology(technologyRoot);
-  const statistics = mountStatistics(statisticsRoot, openSection);
+  const statistics = mountStatistics(statisticsRoot, openSection, map.cells);
 
   for (const button of buttons) {
     const name = button.dataset.homeTab;
