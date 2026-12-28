@@ -4,6 +4,9 @@ import { renderStatisticsPlot } from "./statistics-chart";
 import { syncBrowserTheme } from "./theme";
 import type { RatingEntry, RatingPage } from "./island-api";
 import { guestMap } from "./guest-map";
+import { islandPreview, previewLeaders } from "./island-preview";
+import { renderCells } from "./world-api";
+import type { Cell } from "./map-data";
 
 type Section = "game" | "technology" | "settlement";
 type Screen = "overview" | "metric" | "rating" | "island" | "visit" | "visit-west";
@@ -62,10 +65,12 @@ function overviewCard(id: MetricId, mode: HistoryMode, live?: MetricCardData) {
   </button>`;
 }
 
-function overviewHeading(rating = false) {
+function overviewHeading() {
   return `<header class="statistics-heading"><div>${title("Статистика")}
-    ${actionButton("", "help", "statistics-info", "Справка по статистике")}</div>
-    ${rating ? actionButton("Рейтинг", "rating", "statistics-rating") : ""}</header>`;
+    ${actionButton("", "help", "statistics-info", "Справка по статистике")}</div></header>
+    ${actionButton(`<span class="statistics-map-copy"><b>Карта островов</b>Рейтинг и визиты к игрокам</span>
+      <span class="statistics-islands" aria-hidden="true"></span><span class="statistics-map-arrow" aria-hidden="true">›</span>`,
+      "rating", "statistics-rating", "Карта островов — рейтинг и визиты к игрокам")}`;
 }
 
 function emptyOverview() {
@@ -79,7 +84,7 @@ function overview(mode: HistoryMode) {
   const notice = mode === "first-day"
     ? actionButton("Первый день — история острова начинается.", "help", "statistics-notice")
     : mode === "week" ? '<button type="button" class="statistics-notice statistics-notice--alert" data-stat-metric="pollution">Загрязнение растёт · Посмотреть причину</button>' : "";
-  return `${overviewHeading(true)}${period(mode)}${notice}
+  return `${overviewHeading()}${period(mode)}${notice}
     <div class="statistics-metrics">${metricIds.map(id => overviewCard(id, mode)).join("")}</div>${mode === "empty" ? emptyOverview() : ""}`;
 }
 
@@ -199,8 +204,8 @@ function helpDialog(root: HTMLElement, id?: MetricId) {
   dialog.showModal();
 }
 
-export function mountStatistics(root: HTMLElement, openSection: (section: Section) => void) {
-  if (!demoSections()) return mountLiveStatistics(root, openSection);
+export function mountStatistics(root: HTMLElement, openSection: (section: Section) => void, ownCells: () => readonly Cell[]) {
+  if (!demoSections()) return mountLiveStatistics(root, openSection, ownCells);
   const preview = import.meta.env.DEV ? new URLSearchParams(location.search).get("stats-preview") : null;
   let mode: HistoryMode = preview === "first-day" || preview === "empty" ? preview : "week";
   let screen: Screen = "overview";
@@ -225,6 +230,9 @@ export function mountStatistics(root: HTMLElement, openSection: (section: Sectio
       const contents = screen === "metric" ? metricDetail(selectedMetric, selectedDay, mode)
         : screen === "island" ? island() : overview(mode);
       root.innerHTML = `<div class="statistics-screen">${contents}</div>`;
+      const slot = root.querySelector(".statistics-islands");
+      if (slot) slot.innerHTML = [1, 2].map(rank =>
+        `<span data-rank="${rank}">${themedArt("island-" + rank, "statistics-preview-art")}</span>`).join("");
       const plot = root.querySelector<HTMLElement>(".statistics-plot");
       if (plot) void renderStatisticsPlot(plot, selectedMetric, selectedDay, mode === "first-day");
     }
@@ -316,7 +324,53 @@ function livePlot(metric: MetricId, days: Observation[], day: number, compact: b
     (energy ? line(m => m.energyUsed, true) : "") + values + "</svg>";
 }
 
-function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) => void) {
+function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) => void, ownCells: () => readonly Cell[]) {
+  // Повторно используем запросы карточки при переходе в рейтинг и в гости.
+  let firstPage: Promise<RatingPage> | undefined;
+  let expires = 0;
+  const previews = new Map<string, ReturnType<typeof islandApi.visit>>();
+  function rating(page: number) {
+    if (page !== 1) return islandApi.rating(page);
+    if (!firstPage || Date.now() >= expires) {
+      expires = Date.now() + 60_000;
+      previews.clear();
+      firstPage = islandApi.rating(1).catch(error => {
+        firstPage = undefined;
+        throw error;
+      });
+    }
+    return firstPage;
+  }
+
+  async function leaderCells(id: string, ownId: string) {
+    if (id === ownId) return ownCells();
+    if (!previews.has(id)) previews.set(id, islandApi.visit(id).catch(error => {
+      previews.delete(id);
+      throw error;
+    }));
+    return renderCells(await previews.get(id)!);
+  }
+
+  async function showLeaders(slot: HTMLElement) {
+    const { entries, own } = await rating(1);
+    if (!slot.isConnected || root.hidden) return;
+    const leaders = previewLeaders(entries);
+    const summary = leaders.map(({ rank, score }) => `${rank}-е место — ${score} очк.`).join(", ");
+    if (summary) slot.closest("button")?.setAttribute("aria-description", summary);
+    await Promise.allSettled(leaders.map(async ({ id, rank, score }) => {
+      const card = document.createElement("span");
+      card.dataset.rank = String(rank);
+      const points = document.createElement("span");
+      points.className = "statistics-preview-score";
+      points.textContent = `${score} очк.`;
+      card.append(points);
+      slot.append(card);
+      const cells = await leaderCells(id, own.id);
+      if (!card.isConnected || root.hidden) return;
+      const island = islandPreview(cells);
+      if (island) card.prepend(island);
+    }));
+  }
   let state: StatisticsState | undefined;
   let board: RatingPage | undefined;
   let target: RatingEntry | undefined;
@@ -369,7 +423,7 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
     const notice = first
       ? actionButton("Первый день — история острова начинается.", "help", "statistics-notice")
       : alert ? `<button type="button" class="statistics-notice statistics-notice--alert" data-stat-metric="${alerts[alert.code]}">${escapeText(alert.text)}</button>` : "";
-    return overviewHeading(true) + time + notice +
+    return overviewHeading() + time + notice +
       '<div class="statistics-metrics">' + metricIds.map(id => {
         if (!latest) return overviewCard(id, "empty");
         const difference = valueOf(id, latest.metrics) - valueOf(id, days[0].metrics);
@@ -390,6 +444,11 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
     root.innerHTML = '<div class="statistics-screen">' + contents() +
       (error ? '<p role="alert">' + escapeText(error) + "</p>" : "") + "</div>";
     root.setAttribute("aria-busy", String(busy));
+    const slot = root.querySelector<HTMLElement>(".statistics-islands");
+    if (slot && !busy && !root.hidden) {
+      // Если рейтинг недоступен, оставляем карточку без вымышленных лидеров.
+      void showLeaders(slot).catch(() => {});
+    }
     if (state) showBadge(state.unreadDay !== null);
     syncBrowserTheme();
   }
@@ -430,11 +489,11 @@ function mountLiveStatistics(root: HTMLElement, openSection: (section: Section) 
     showSocial(view, view === "rating" ? "Загружаем рейтинг…" : "Открываем карту…");
     try {
       if ("page" in request) {
-        const result = await islandApi.rating(request.page);
+        const result = await rating(request.page);
         if (revision !== current) return;
         board = result;
       } else {
-        const result = await islandApi.visit(request.id);
+        const result = await ((Date.now() < expires && previews.get(request.id)) || islandApi.visit(request.id));
         if (revision !== current) return;
         const scene = await guestMap(result);
         if (revision !== current) return scene.dispose();

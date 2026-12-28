@@ -216,9 +216,21 @@ body.home-section-open #home-ui { overflow: hidden; pointer-events: auto; }
 }
 .m3-result-quiz p {
   margin: 6px 0 0 !important;
-  color: var(--muted);
-  font: 500 14px/17px "Inter Tight Variable", sans-serif;
+  color: var(--ink);
+  font: 500 16px/21px "Inter Tight Variable", sans-serif;
+  text-wrap: pretty;
 }
+.m3-bonus {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  vertical-align: middle;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--accent);
+}
+.m3-bonus-icon { flex: none; width: 22px; height: 22px; }
+.m3-bonus-icon svg { width: 100%; height: 100%; }
 .m3-result-quiz .m3-secondary { height: auto; min-height: 49px; margin: 8px 0 0; }
 .m3-result-quiz .m3-secondary:disabled { opacity: 0.55; }
 .m3-quiz-answers {

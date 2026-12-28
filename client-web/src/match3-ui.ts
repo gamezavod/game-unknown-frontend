@@ -110,10 +110,15 @@ function controlIcon(name: "back" | "next") {
   return renderArt(penpotVectors[name], "m3-control-art");
 }
 
+function resourceArt(theme: MatchThreeTheme, className: string) {
+  const source = theme.kind === "dig" ? matchThreeThemes.farm : theme;
+  return source.id === "sawmill"
+    ? art("woodStock", className)
+    : renderMatch3Chip(source.id, source.mainChip, className);
+}
+
 function stockCard(theme: MatchThreeTheme, label: string, amount: number, limit: number) {
-  const icon = theme.id === "sawmill"
-    ? art("woodStock", "m3-stock-art")
-    : renderMatch3Chip(theme.id, theme.kind === "dig" ? "pot" : theme.mainChip, "m3-stock-art");
+  const icon = resourceArt(theme, "m3-stock-art");
   const percent = limit > 0 ? Math.min(100, (amount / limit) * 100) : 0;
   return `<section class="m3-stock-card">${icon}<div class="m3-stock-details"><div><small>${label}</small><b>${amount} / ${limit}</b></div><i><em style="width:${percent}%"></em></i></div></section>`;
 }
@@ -545,8 +550,7 @@ export function mountMatchThree() {
     </section>` : "";
     const sideDrain = drain && !dedicated && drain.byClearing
       ? drainCard(drainedTitle(drain.byClearing), floodRemaining(remaining)) : "";
-    const stockTheme = theme.id === "dig" ? matchThreeThemes.farm : theme;
-    const stock = limit > 0 && !asking ? stockCard(stockTheme, dedicated ? "Дерево на складе" : "Всего на складе", amount, limit) : "";
+    const stock = limit > 0 && !asking ? stockCard(theme, dedicated ? "Дерево на складе" : "Всего на складе", amount, limit) : "";
     root.innerHTML = `<section class="m3-screen m3-result${asking ? " m3-result--question" : ""}${nightClass()}">
       <header class="m3-header"><button class="m3-icon-button" data-action="close" aria-label="Вернуться на остров">${controlIcon("back")}</button>
         <div><h1>${dedicated ? "Осушение" : theme.title}</h1><p>Итоги смены</p></div></header>
@@ -600,13 +604,12 @@ export function mountMatchThree() {
     const dedicated = !!drain?.dedicated;
     const resource = rewardResource(theme);
     const extra = reward.reachedGoal ? Math.max(0, tripledPlanBonus - reward.bonus) : planBonus;
-    const bonusCaption = dedicated ? "+1 клетка острова" : `+${extra} ед. ${resource}`;
-    const offer = dedicated ? "За верный ответ осушим ещё 1 клетку острова." : `Награда за верный ответ — ещё ${extra} ед. ${resource}.`;
     const { amount, limit } = stockFor(theme.id);
     const space = Math.max(0, limit - amount);
-    const capacity = !dedicated && limit > 0 && space < extra
-      ? space > 0 ? `На складе есть место для ${space} ед. ${resource}.` : "Склад заполнен."
-      : "";
+    const icon = dedicated
+      ? renderArt(`${import.meta.env.BASE_URL}ui/penpot-match3/drained-hex.png`, "m3-bonus-icon")
+      : resourceArt(theme, "m3-bonus-icon");
+    const bonus = (label: string) => `<strong class="m3-bonus">${icon}${label}</strong>`;
     const submitting = quiz.status === "answering";
     root.querySelectorAll<HTMLButtonElement>('.m3-result [data-action="close"]').forEach(button => {
       button.disabled = submitting || busy;
@@ -615,9 +618,9 @@ export function mountMatchThree() {
     if (quiz.status === "answered") {
       const { feedback } = quiz;
       let title = feedback.correct ? "Верно!" : "Ответ неверный";
-      if (dedicated && feedback.drainedCells) title = "Верно! Осушена ещё 1 клетка";
+      if (dedicated && feedback.drainedCells) title = `Верно! Осушена ещё ${bonus("1 клетка")}`;
       else if (feedback.correct && !dedicated) {
-        if (feedback.credited) title = `Верно! Начислено ещё ${feedback.credited} ед. ${resource}`;
+        if (feedback.credited) title = `Верно! Начислено ещё ${bonus(`${feedback.credited} ед. ${resource}`)}`;
         else if (feedback.overflow) title = "Верно! Склад заполнен";
       }
       const retained = !feedback.correct && !dedicated ? ` За смену на склад уже начислено ${reward.credited} ед. ${resource}.` : "";
@@ -627,14 +630,22 @@ export function mountMatchThree() {
         <p>${escapeText(correctAnswer + feedback.explanation)}${retained}</p>`;
       return;
     }
+    const available = limit > 0 ? Math.min(space, extra) : extra;
+    const offer = dedicated
+      ? `Ответь правильно и осуши ещё ${bonus("1 клетку острова")}.`
+      : available === 0 ? "Склад заполнен. Можно проверить свои знания без награды."
+      : `Ответь правильно и получи ещё ${bonus(`${available} ед. ${resource}`)}.`;
+    const capacity = !dedicated && available > 0 && available < extra
+      ? `<p>Из бонуса в ${extra} ед. на склад поместится только ${available}.</p>` : "";
     if (!questionOpen) {
-      slot.innerHTML = `<h3>Бонус за ответ</h3><p>${offer}${capacity ? ` ${capacity}` : ""}</p>
+      slot.innerHTML = `<h3>${!dedicated && !available ? "Вопрос смены" : "Бонус за ответ"}</h3><p>${offer}</p>${capacity}
         <button type="button" class="m3-secondary" data-action="open-question">Открыть вопрос</button>`;
       return;
     }
     const retained = dedicated ? "Осушённые клетки сохранятся при любом ответе." : "Начисленная награда сохранится при любом ответе.";
-    slot.innerHTML = `<h3 id="m3-quiz-title" tabindex="-1">Бонус за ответ · ${bonusCaption}</h3>
-      <p>${retained}${capacity ? ` ${capacity}` : ""}</p>`;
+    const caption = dedicated ? bonus("+1 клетка острова") : bonus(`+${available} ед. ${resource}`);
+    slot.innerHTML = `<h3 id="m3-quiz-title" tabindex="-1">${dedicated || available ? `Бонус за ответ ${caption}` : "Склад заполнен"}</h3>
+      <p>${retained}</p>${capacity}`;
     if (!("card" in quiz)) {
       slot.insertAdjacentHTML("beforeend", quiz.status === "loading"
         ? '<p role="status">Загружаем вопрос…</p>'
